@@ -1,7 +1,7 @@
-// Package mcp is the Model Context Protocol front-end: one stdio server bound
-// to one workspace, one tool per CLI operation, results equal to the CLI's
-// --json, errors carrying the CLI's codes, and the agent skill delivered as
-// the server's instructions.
+// Package mcp is the Model Context Protocol front-end: one server bound to one
+// workspace, served over stdio or Streamable HTTP, one tool per CLI operation,
+// results equal to the CLI's --json, errors carrying the CLI's codes, and the
+// agent skill delivered as the server's instructions.
 package mcp
 
 import (
@@ -35,6 +35,10 @@ type Options struct {
 	Version   string
 	// Attribution defaults from server flags (optional).
 	Author, Harness, Model string
+	// Remote marks a server whose sessions arrive over HTTP: a session whose
+	// handshake names no client then defaults source.harness to
+	// RemoteHarness rather than leaving it unset.
+	Remote bool
 }
 
 // Server wraps an SDK server bound to a workspace.
@@ -155,7 +159,8 @@ type sourceIn struct {
 type clientInfoer interface{ ClientInfo() *sdk.Implementation }
 
 // source resolves attribution: call, server flags, environment, workspace
-// default, then the client's name as the harness.
+// default, then the client's name as the harness, or RemoteHarness for a
+// nameless HTTP session. A blank or placeholder name counts as nameless.
 func (s *Server) source(req clientInfoer, in *sourceIn) model.Source {
 	pick := func(vals ...string) string {
 		for _, v := range vals {
@@ -171,7 +176,10 @@ func (s *Server) source(req clientInfoer, in *sourceIn) model.Source {
 	}
 	client := ""
 	if ci := req.ClientInfo(); ci != nil {
-		client = ci.Name
+		client = Clean(ci.Name)
+	}
+	if client == "" && s.opts.Remote {
+		client = RemoteHarness
 	}
 	return model.Source{
 		Author:  pick(call.Author, s.opts.Author, os.Getenv(EnvAuthor), s.ws.Config.Defaults.Source.Author),

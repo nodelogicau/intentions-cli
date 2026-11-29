@@ -1,7 +1,7 @@
 # Using intentions from Claude Desktop and other MCP clients
 
-`intentions serve --mcp` speaks the Model Context Protocol over stdio. One
-server is bound to one workspace; a second workspace is a second server entry
+`intentions serve --mcp` speaks the Model Context Protocol over stdio, or over
+Streamable HTTP with `--http` ([Over HTTP](#over-http)). One server is bound to one workspace; a second workspace is a second server entry
 in your client. There is one tool per CLI operation, and every result is
 exactly what the corresponding verb prints with `--json`.
 
@@ -109,6 +109,55 @@ report `EOF` or "connection closed") almost always could not resolve a
 workspace; run the same command by hand from the same directory to see the
 message.
 
+### Over HTTP
+
+A client that cannot start a local process, such as a Cloudflare Agent or any
+hosted runtime, reaches the server over MCP Streamable HTTP:
+
+```sh
+INTENTIONS_HTTP_TOKEN=… intentions serve --mcp --workspace /data/planning --http :8080
+```
+
+- **Endpoint.** `/mcp`. Tools, results, errors, instructions, prompts and
+  resources are the same as over stdio. Every session shares the one workspace
+  and its write lock, so concurrent writers keep the index consistent.
+- **Token.** Requests to `/mcp` need `Authorization: Bearer <token>`, or get
+  401. The token is the trimmed contents of `--http-token-file`, else
+  `$INTENTIONS_HTTP_TOKEN`; it is never a flag value, which would show in
+  process listings. A named token file wins over the environment, even when
+  it is empty.
+- **No token, loopback only.** Without a token the server listens only on
+  `127.0.0.1`, `::1` or `localhost`. A bare `:port` listens on every
+  interface, so it is refused without a token (exit 2).
+- **TLS** is not the server's job: put it behind the platform's or a proxy's
+  TLS.
+- **`GET /healthz`** answers `{"status":"ok","version":"…"}` without the token,
+  for readiness probes. It reveals nothing about the workspace. Every other
+  path is 404.
+- **A remote session is never the person.** A session whose handshake names
+  no client gets `source.harness: http` (see [Attribution](#attribution)), so
+  it cannot firm a terminus by passing an author-only `source`.
+- **Shutdown.** On SIGTERM or SIGINT the server stops accepting connections,
+  lets calls in flight finish for up to 30 s, and exits 0. Clients
+  re-initialise after a restart.
+- **Logs.** The startup line on stderr names the version, the workspace, the
+  address and whether a token is required. Stdout stays empty.
+
+In a container, with the token mounted as a secret:
+
+```dockerfile
+FROM alpine:3.20
+COPY intentions /usr/local/bin/intentions
+EXPOSE 8080
+HEALTHCHECK CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
+CMD ["intentions", "serve", "--mcp", "--workspace", "/data/planning", \
+     "--http", ":8080", "--http-token-file", "/run/secrets/intentions_http_token"]
+```
+
+The server writes YAML files into the workspace and nothing else. Keeping them,
+by committing and pushing to a git remote, belongs to the deployment around
+it.
+
 ## What the model is told
 
 At `initialize` the server sends `instructions`: which workspace it is bound
@@ -207,7 +256,10 @@ the schema with a text result naming the missing property and no structured
 
 `source.harness` defaults to the connected client's name from the MCP
 handshake (`claude-ai`, `claude-code`, `cursor`, …) when neither the call, the
-server flags, `INTENTIONS_HARNESS`, nor `intentions.yaml` supplies one. So an
+server flags, `INTENTIONS_HARNESS`, nor `intentions.yaml` supplies one. Over
+HTTP, a session whose handshake names no client (or a blank or `${…}` name)
+gets `http`, so a remote caller is never taken for the person; over stdio it
+stays unset, since the person started the binary. So an
 act through this server is always a harness's act: `intention_firm` needs
 `policy`, and `select` needs either the person's `candidate` relayed by you or
 a `policy`, and the policy must be firm: a draft you wrote authorises
