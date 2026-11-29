@@ -41,7 +41,7 @@ tool to decide, for raising upstream.
 | `check` and `acknowledge`: the seven flag kinds, suppression, lapse | |
 | `validate` over every object type, `index`, `show`, `bounds` | |
 | `unresolved`: what still awaits a placement, and why | |
-| MCP server (`serve --mcp`) and Claude Desktop bundle | |
+| MCP server (`serve --mcp`, over stdio or Streamable HTTP) and Claude Desktop bundle | OAuth or scoped tokens over HTTP |
 | Agent skill, installer, Homebrew cask | |
 
 ## Install
@@ -150,7 +150,7 @@ intentions intention add --title "Read the board pack" --json
 | `index [--check]` | Rebuild `index.yaml`, or verify it and exit 4 on drift |
 | `migrate [--check]` | Move a `intentions/0.1` workspace to `intentions/0.2`: the person's act, refused while any intention is unserved; `--check` reports and writes nothing |
 | `skill show\|install` | Print or install the embedded agent skill for a harness; `install --check` for CI |
-| `serve --mcp [--workspace D]` | Serve the workspace to an MCP client over stdio (see [docs/mcp.md](docs/mcp.md)) |
+| `serve --mcp [--workspace D] [--http ADDR [--http-token-file F]]` | Serve the workspace to an MCP client over stdio, or over Streamable HTTP with a bearer token (see [docs/mcp.md](docs/mcp.md#over-http)) |
 | `version` | Binary version, the format version it writes (`intentions/0.2`) and the ones it reads |
 
 ### Windows
@@ -384,7 +384,8 @@ honest. The source is [`skills/intentions/SKILL.md`](skills/intentions/SKILL.md)
 
 ## Use from Claude Desktop or any MCP client
 
-`intentions serve --mcp` serves one workspace over stdio with one tool per
+`intentions serve --mcp` serves one workspace over stdio (or, with `--http`,
+over Streamable HTTP for hosted clients, behind a bearer token) with one tool per
 verb; every result equals the verb's `--json` output, and every refusal the
 verbs make, the tools make. Claude Desktop users install the `.mcpb` bundle
 from the releases page and pick a workspace folder; other clients run the

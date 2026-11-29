@@ -5,6 +5,27 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`serve --mcp --http <addr>` serves the workspace over MCP Streamable
+  HTTP**, so hosted clients that cannot start a local process (a Cloudflare
+  Agent, for one) can reach it. Without `--http`, `serve --mcp` speaks stdio
+  as before.
+  - **`/mcp`** has the same tools, results and instructions as stdio. Every
+    session shares the one workspace and its write lock.
+  - **A bearer token** comes from `--http-token-file` or
+    `INTENTIONS_HTTP_TOKEN`, never a flag value. A wrong or missing token gets
+    401. Without a token the server listens only on loopback, and refuses
+    `:port` or any other address with a usage error.
+  - **`GET /healthz`** answers without the token, for readiness probes, and
+    reveals only the version.
+  - **A nameless remote session** gets `source.harness: http`, so a remote
+    caller passing an author-only `source` cannot firm a terminus as the
+    person. Explicit, `INTENTIONS_HARNESS` and `intentions.yaml` harnesses
+    still win, and stdio is unchanged.
+  - **SIGTERM or SIGINT** lets calls in flight finish for up to 30 s, then
+    exits 0.
+
 ## [0.18.0] - 2026-11-22
 
 Implements four format changes within `intentions/0.2`: split termini
