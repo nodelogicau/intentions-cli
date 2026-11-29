@@ -29,7 +29,7 @@ With `--http <addr>`, where `addr` is `host:port` and a missing host means every
 - **THEN** the response is 404
 
 ### Requirement: HTTP requires a token off loopback
-The token SHALL be read from `INTENTIONS_HTTP_TOKEN`, or from the file named by `--http-token-file`, whose contents with surrounding whitespace trimmed are the token. The file SHALL win when both are set. An empty token SHALL count as none. When a token is configured, every request to `/mcp` SHALL carry `Authorization: Bearer <token>`. The comparison SHALL be in constant time. A request without the token, or with a different one, SHALL get 401 and SHALL not reach the server. When no token is configured, the server SHALL listen only if `addr`'s host is `127.0.0.1`, `::1` or `localhost`. Otherwise it SHALL exit with a usage error before listening.
+The token SHALL be read from `INTENTIONS_HTTP_TOKEN`, or from the file named by `--http-token-file`, whose contents with surrounding whitespace trimmed are the token. The file SHALL win when both are set, even when its trimmed contents are empty, and a file that cannot be read SHALL be a usage error. An empty token SHALL count as none. When a token is configured, every request to `/mcp` SHALL carry `Authorization: Bearer <token>`. The comparison SHALL be in constant time. A request without the token, or with a different one, SHALL get 401 and SHALL not reach the server. When no token is configured, the server SHALL listen only if `addr`'s host is `127.0.0.1`, `::1` or `localhost`. Otherwise it SHALL exit with a usage error before listening.
 
 #### Scenario: Missing token
 - **WHEN** a server started with `INTENTIONS_HTTP_TOKEN=s3cret --http :8080` receives an `initialize` request with no `Authorization` header
@@ -66,10 +66,14 @@ Concurrent HTTP sessions SHALL share the server-wide lock that serialises mutati
 - **THEN** the intentions carry `source.harness: executive` and `source.harness: backend` respectively
 
 ### Requirement: A remote session is never the person
-Over HTTP, when no harness is supplied by the call, server flags, environment or `intentions.yaml`, and the session's `initialize` carries no `clientInfo.name`, `source.harness` SHALL default to `http`. Every call through such a session SHALL therefore carry a harness for *The harness boundary holds*. Over stdio the existing default SHALL be unchanged.
+Over HTTP, when no harness is supplied by the call, server flags, environment or `intentions.yaml`, and the session's `initialize` carries no `clientInfo.name`, `source.harness` SHALL default to `http`. A name that is blank or an unsubstituted `${…}` placeholder SHALL count as none. Every call through such a session SHALL therefore carry a harness for *The harness boundary holds*. Over stdio the existing default SHALL be unchanged.
 
 #### Scenario: Nameless remote client adds
 - **WHEN** an HTTP session whose `initialize` has an empty `clientInfo.name` calls `intention_add` with no `source`, in a workspace with no default harness
+- **THEN** the intention is written with `source.harness: http`
+
+#### Scenario: Blank client name
+- **WHEN** an HTTP session whose `initialize` has `clientInfo.name` `"   "` calls `intention_add` with no `source`, in a workspace with no default harness
 - **THEN** the intention is written with `source.harness: http`
 
 #### Scenario: Nameless remote client cannot firm a terminus
