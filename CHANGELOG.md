@@ -34,6 +34,13 @@ All notable changes to `intentions` are recorded here. The format follows
   nodelogicau/intentions#44. Behaviour is unchanged: the value was never
   resolved.
 
+### Fixed
+
+- **`install.sh` works with BusyBox `wget`**, as on Alpine. With `wget` alone,
+  finding the latest release used `--max-redirect`, which BusyBox lacks, so the
+  script failed unless `INTENTIONS_VERSION` was set. The Installer workflow
+  now also runs on linux/arm64, and with `wget` alone on Alpine and Debian.
+
 ## [0.18.0] - 2026-11-22
 
 Implements four format changes within `intentions/0.2`: split termini
