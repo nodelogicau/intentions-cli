@@ -150,7 +150,7 @@ intentions intention add --title "Read the board pack" --json
 | `index [--check]` | Rebuild `index.yaml`, or verify it and exit 4 on drift |
 | `migrate [--check]` | Move a `intentions/0.1` workspace to `intentions/0.2`: the person's act, refused while any intention is unserved; `--check` reports and writes nothing |
 | `skill show\|install` | Print or install the embedded agent skill for a harness; `install --check` for CI |
-| `serve --mcp [--workspace D] [--http ADDR [--http-token-file F]]` | Serve the workspace to an MCP client over stdio, or over Streamable HTTP with a bearer token (see [docs/mcp.md](docs/mcp.md#over-http)) |
+| `serve [--mcp] [--api] [--workspace D] [--http ADDR [--http-token-file F]]` | Serve the workspace to an MCP client over stdio, or over Streamable HTTP with a bearer token (see [docs/mcp.md](docs/mcp.md#over-http)); with `--api`, also read-only REST views under `/api/v1/` for clients that need no model (see [docs/rest.md](docs/rest.md)) |
 | `version` | Binary version, the format version it writes (`intentions/0.2`) and the ones it reads |
 
 ### Windows

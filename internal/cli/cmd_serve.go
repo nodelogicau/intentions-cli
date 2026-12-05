@@ -12,7 +12,9 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
+	"github.com/nodelogicau/intentions-cli/internal/api"
 	imcp "github.com/nodelogicau/intentions-cli/internal/mcp"
+	"github.com/nodelogicau/intentions-cli/internal/serve"
 	"github.com/nodelogicau/intentions-cli/internal/store"
 )
 
@@ -21,12 +23,12 @@ import (
 const EnvHTTPToken = "INTENTIONS_HTTP_TOKEN"
 
 func (a *app) serveCmd() *cobra.Command {
-	var useMCP bool
+	var useMCP, useAPI bool
 	var httpAddr, tokenFile string
 	var author, harness, model string
 	cmd := &cobra.Command{
-		Use:   "serve --mcp [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]",
-		Short: "Serve this workspace to an MCP client over stdio or HTTP",
+		Use:   "serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]",
+		Short: "Serve this workspace to an MCP client over stdio or HTTP, and read-only REST views",
 		Long: `Runs a Model Context Protocol server bound to one workspace, resolved as every
 verb does (--workspace, $INTENTIONS_WORKSPACE, then intentions.yaml or a
 .intentions pointer from the working directory). One tool per CLI operation;
@@ -45,6 +47,15 @@ flag value. With no token the server listens only on 127.0.0.1, ::1 or
 localhost, and refuses any other address. TLS is left to a proxy or platform
 in front of the server.
 
+With --api (which needs --http) the same listener also serves read-only REST
+views under /api/v1/ — intentions, desires, availability, commitments,
+unresolved, flags, bounds, validation and status — each the result of the
+matching read-only tool, as plain GET resources for a client that needs no
+model. GET /api/v1/openapi.json describes them. --api works with or without
+--mcp; together they share one workspace and one write lock. The token
+guards /api/ as it guards /mcp. This REST API is an intentions-cli extension,
+not part of the Intentions Format specification.
+
 GET /healthz answers {"status":"ok","version":...} without the token, for
 readiness probes; every other path is 404. A session whose client sends no
 name gets source.harness "http", so a remote caller is never taken for the
@@ -52,10 +63,13 @@ person. On SIGTERM or SIGINT the server stops accepting connections, lets
 calls in flight finish for up to 30 s, and exits 0.`,
 		Args: cobra.NoArgs,
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
-			if !useMCP {
-				return usageErr("serve requires --mcp")
-			}
 			useHTTP := cmd.Flags().Changed("http")
+			if !useMCP && !useAPI {
+				return usageErr("serve needs --mcp or --api")
+			}
+			if useAPI && !useHTTP {
+				return usageErr("--api needs --http")
+			}
 			if !useHTTP && cmd.Flags().Changed("http-token-file") {
 				return usageErr("--http-token-file needs --http")
 			}
@@ -65,7 +79,7 @@ calls in flight finish for up to 30 s, and exits 0.`,
 				if token, err = httpToken(tokenFile); err != nil {
 					return err
 				}
-				loop, err := imcp.IsLoopback(httpAddr)
+				loop, err := serve.IsLoopback(httpAddr)
 				if err != nil {
 					return usageErr("--http %q: want host:port (%v)", httpAddr, err)
 				}
@@ -88,15 +102,30 @@ calls in flight finish for up to 30 s, and exits 0.`,
 			if err != nil {
 				return err
 			}
+			opts := serve.Options{Version: version, Token: token}
+			var paths []string
+			if useMCP {
+				opts.MCP = srv.StreamableHandler(token)
+				paths = append(paths, "/mcp")
+			}
+			if useAPI {
+				opts.API = api.Handler(srv.CallRead, version)
+				paths = append(paths, "/api/v1/")
+			}
 			auth := "token required"
 			if token == "" {
 				auth = "no token (loopback only)"
 			}
-			fmt.Fprintf(os.Stderr, "intentions %s serving %s over http at %s/mcp, %s (found by %s)\n", version, res.Root, ln.Addr(), auth, res.FoundBy)
-			return srv.RunHTTP(ctx, ln, token)
+			at := make([]string, len(paths))
+			for i, p := range paths {
+				at[i] = ln.Addr().String() + p
+			}
+			fmt.Fprintf(os.Stderr, "intentions %s serving %s over http at %s, %s (found by %s)\n", version, res.Root, strings.Join(at, " and "), auth, res.FoundBy)
+			return serve.Run(ctx, ln, opts)
 		}),
 	}
-	cmd.Flags().BoolVar(&useMCP, "mcp", false, "speak MCP (required)")
+	cmd.Flags().BoolVar(&useMCP, "mcp", false, "speak MCP")
+	cmd.Flags().BoolVar(&useAPI, "api", false, "serve the read-only REST views under /api/v1/ (needs --http)")
 	cmd.Flags().StringVar(&httpAddr, "http", "", "speak Streamable HTTP at host:port instead of stdio")
 	cmd.Flags().StringVar(&tokenFile, "http-token-file", "", "file holding the bearer token (else $"+EnvHTTPToken+")")
 	cmd.Flags().StringVar(&author, "author", "", "default source.author (else $INTENTIONS_AUTHOR, then intentions.yaml)")

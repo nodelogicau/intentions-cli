@@ -47,6 +47,8 @@ type Server struct {
 	opts Options
 	mu   sync.Mutex // serialises every mutating tool: load, check, write, index
 	srv  *sdk.Server
+	// reader is the in-process session CallRead uses, opened on first use.
+	reader reader
 }
 
 // PromptName is the prompt carrying the same text as the instructions.

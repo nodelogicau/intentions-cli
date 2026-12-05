@@ -25,6 +25,21 @@ All notable changes to `intentions` are recorded here. The format follows
     still win, and stdio is unchanged.
   - **SIGTERM or SIGINT** lets calls in flight finish for up to 30 s, then
     exits 0.
+- **`serve --api` serves read-only REST views** under `/api/v1/` on the
+  `--http` listener, beside `/mcp` or alone, for a client that needs no model
+  (an app backend). See [docs/rest.md](docs/rest.md).
+  - **Twelve views**: intentions, desires and commitments (list and one by
+    id), availability, unresolved, flags, bounds, validation and status. Each
+    calls the matching read-only MCP tool in-process, so its body is that
+    tool's result.
+  - **Shared conventions** with the other memory stores' servers: `GET` and
+    `HEAD` only, strict query parameters, `{"error": {"code", "message"}}`
+    with the CLI's codes mapped to statuses, a body-hashed `ETag` with 304 on
+    `If-None-Match`, and `GET /api/v1/openapi.json`.
+  - **The same token** guards `/api/` as `/mcp`, with a JSON 401. Without a
+    token, `/api/` answers only a loopback `Host`, against DNS rebinding.
+  - `serve` now needs `--mcp` or `--api`, and `--api` needs `--http`. An
+    intentions-cli extension, not part of the Intentions Format.
 
 ### Changed
 
