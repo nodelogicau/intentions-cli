@@ -141,7 +141,11 @@ INTENTIONS_HTTP_TOKEN=… intentions serve --mcp --workspace /data/planning --ht
   lets calls in flight finish for up to 30 s, and exits 0. Clients
   re-initialise after a restart.
 - **Logs.** The startup line on stderr names the version, the workspace, the
-  address and whether a token is required. Stdout stays empty.
+  address, the paths served and whether a token is required. Stdout stays
+  empty.
+- **REST alongside.** Add `--api` and the same listener serves read-only REST
+  views under `/api/v1/`, behind the same token, for an app that needs no
+  model. See [rest.md](rest.md).
 
 In a container, with the token mounted as a secret:
 
