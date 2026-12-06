@@ -5,6 +5,18 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-06
+
+Serves the workspace over HTTP: MCP over Streamable HTTP for hosted clients
+that cannot start a local process
+([#21](https://github.com/nodelogicau/intentions-cli/pull/21)), and read-only
+REST views under `/api/v1/` for clients that need no model
+([#24](https://github.com/nodelogicau/intentions-cli/pull/24)). Both are
+intentions-cli extensions; the workspace format is unchanged, so binaries that
+share a workspace need not be upgraded together. `install.sh` now works with
+BusyBox `wget`
+([#23](https://github.com/nodelogicau/intentions-cli/pull/23)).
+
 ### Added
 
 - **`serve --mcp --http <addr>` serves the workspace over MCP Streamable
@@ -783,7 +795,8 @@ versioning, the temporal engine, intention and availability verbs, `validate`,
 `index`, `show`, `bounds`. Stops before resolution, consistency, commitments
 and calendar import. Raised the thirteen SPEC-FEEDBACK items.
 
-[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.15.0...v0.16.0
