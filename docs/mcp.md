@@ -316,6 +316,10 @@ the server sends `elicitation/create` during the call. A client without the
 capability gets the usual refusal, which says it cannot ask the person and
 names the CLI command.
 
+Of the clients checked, Claude Code shows the form and Claude Desktop does not
+yet declare elicitation; see the [README](../README.md#firming-a-terminus-from-a-client)
+for the list.
+
 The guarantee is only as strong as the client: one that answered forms itself
 would defeat it. Start the server with `--no-elicit` to turn this off and keep
 firming termini to the CLI, for example on a hosted server shared by

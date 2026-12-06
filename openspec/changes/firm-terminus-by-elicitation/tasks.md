@@ -34,10 +34,10 @@
 ## 4. Skill and docs
 
 - [x] 4.1 Update the skill: where it tells the agent to give the person the firm command, add that over MCP with a client that can ask, calling `intention_firm` puts the question to the person. Regenerate the installed copy from a HEAD build and run `skill install --check`.
-- [ ] 4.2 Update the README (MCP section: firming a terminus, `--no-elicit`, the clients checked), the MCP docs, and the CHANGELOG Unreleased entry.
+- [x] 4.2 Update the README (MCP section: firming a terminus, `--no-elicit`, the clients checked), the MCP docs, and the CHANGELOG Unreleased entry.
 
 ## 5. Verify
 
-- [ ] 5.1 Check which clients declare `elicitation` and show the form: Claude Code, Claude Desktop with the `.mcpb`, and claude.ai over HTTP if one is reachable. Record the results in the README and as a claim in `intentions-knowledge`.
-- [ ] 5.2 End to end in Claude Code on a scratch workspace: draft a terminus, ask to firm it, confirm in the form, and check the file and `intentions validate`.
+- [x] 5.1 Check which clients declare `elicitation` and show the form: Claude Code, Claude Desktop with the `.mcpb`, and claude.ai over HTTP if one is reachable. Record the results in the README and as a claim in `intentions-knowledge`. (Claude Code: yes; Claude Desktop local agent mode: no; claude.ai: not checked, no reachable HTTP deployment.)
+- [x] 5.2 End to end in Claude Code on a scratch workspace: draft a terminus, ask to firm it, confirm in the form, and check the file and `intentions validate`.
 - [x] 5.3 Run `go test ./...`, `golangci-lint run ./...`, `gofmt -l .` and `openspec validate firm-terminus-by-elicitation`.

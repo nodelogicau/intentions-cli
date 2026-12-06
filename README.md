@@ -409,6 +409,16 @@ is written. A client that cannot ask gets the refusal naming the CLI command.
 `serve --mcp --no-elicit` turns this off. See
 [docs/mcp.md](docs/mcp.md#firming-a-terminus).
 
+Clients checked (December 2026):
+
+| Client | Can ask the person | What happens |
+|---|---|---|
+| Claude Code 2.1.337 | Yes: declares form and URL elicitation, on protocol `2026-07-28` | The form appears in the terminal; a confirmation firms the terminus as the person's act |
+| Claude Desktop (local agent mode) | No: declares no elicitation, on protocol `2025-11-25` | Refused, naming `intentions intention firm <id>` to run in the CLI |
+| claude.ai over HTTP | Not checked | |
+
+Claude Desktop users still firm termini in the CLI for now.
+
 ## Attribution
 
 Every writing verb resolves its `source` from `--author`, `--harness`,

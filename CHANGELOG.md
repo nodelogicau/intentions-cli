@@ -31,6 +31,9 @@ All notable changes to `intentions` are recorded here. The format follows
   - **`serve --mcp --no-elicit`** turns it off. A client without the
     capability gets the usual refusal, now saying it cannot ask the person and
     naming the CLI command. The format is unchanged.
+  - **Clients checked:** Claude Code 2.1.337 shows the form. Claude Desktop
+    (local agent mode) declares no elicitation yet, so its users still firm
+    termini in the CLI. claude.ai over HTTP is unchecked.
 
 ## [0.19.0] - 2026-12-06
 
