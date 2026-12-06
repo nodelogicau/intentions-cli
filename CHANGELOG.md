@@ -5,6 +5,33 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A person can firm a terminus from an MCP client that can ask them.** When
+  the client declares the elicitation capability, `intention_firm` on a
+  tentative terminus puts the question to the person in the client's own
+  form, and writes the firm as their act only if they confirm. Until now a
+  terminus could be firmed only in the CLI, which left a person with only
+  Claude Desktop or claude.ai unable to ground anything.
+  - **The model can't answer for them.** The server builds the message from
+    the terminus's file (title, description, subject, id, and any `auto_firm`
+    or `auto_select` terms), not from the call. The author comes from the
+    server's configuration (`--author`, `INTENTIONS_AUTHOR`, `intentions.yaml`),
+    never the call's, and with none configured the call is refused before
+    asking.
+  - **The record is the CLI's.** `stability: firm` with `source: {author}` and
+    no harness, model or `firmed_under`, so `validate`, grounding and
+    `migrate` need no change. The result adds `confirmed_by: elicitation`.
+  - **Nothing is written** when the person declines or cancels, when the
+    terminus changed while they were asked, or for a confirmation the server
+    never asked for: the request state is signed.
+  - **Both protocol generations.** On `2026-07-28` and later the question is an
+    input request (multi round-trip requests); older clients get
+    `elicitation/create` during the call.
+  - **`serve --mcp --no-elicit`** turns it off. A client without the
+    capability gets the usual refusal, now saying it cannot ask the person and
+    naming the CLI command. The format is unchanged.
+
 ## [0.19.0] - 2026-12-06
 
 Serves the workspace over HTTP: MCP over Streamable HTTP for hosted clients

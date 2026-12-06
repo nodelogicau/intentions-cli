@@ -39,6 +39,9 @@ type Options struct {
 	// handshake names no client then defaults source.harness to
 	// RemoteHarness rather than leaving it unset.
 	Remote bool
+	// NoElicit turns off firming a terminus by asking the person through the
+	// client (elicitation), restoring the CLI-only rule for every client.
+	NoElicit bool
 }
 
 // Server wraps an SDK server bound to a workspace.
@@ -49,6 +52,8 @@ type Server struct {
 	srv  *sdk.Server
 	// reader is the in-process session CallRead uses, opened on first use.
 	reader reader
+	// stateKey signs the request state of a question put to the person.
+	stateKey []byte
 }
 
 // PromptName is the prompt carrying the same text as the instructions.
@@ -79,7 +84,7 @@ func Clean(v string) string {
 // call Run to serve.
 func New(o Options) *Server {
 	o.Author, o.Harness, o.Model = Clean(o.Author), Clean(o.Harness), Clean(o.Model)
-	s := &Server{ws: o.Workspace, opts: o}
+	s := &Server{ws: o.Workspace, opts: o, stateKey: newStateKey()}
 	s.srv = sdk.NewServer(&sdk.Implementation{Name: "intentions", Version: skill.NormaliseVersion(o.Version)}, &sdk.ServerOptions{Instructions: s.instructions()})
 	s.srv.AddReceivingMiddleware(withDataText)
 	s.registerTools()
@@ -188,6 +193,33 @@ func (s *Server) source(req clientInfoer, in *sourceIn) model.Source {
 		Harness: pick(call.Harness, s.opts.Harness, os.Getenv(EnvHarness), s.ws.Config.Defaults.Source.Harness, client),
 		Model:   pick(call.Model, s.opts.Model, os.Getenv(EnvModel), s.ws.Config.Defaults.Source.Model),
 	}
+}
+
+// personAuthor is the person this server acts for, from its own
+// configuration only: --author, INTENTIONS_AUTHOR, then intentions.yaml. A
+// call's source.author is never consulted: the model writes the call.
+func (s *Server) personAuthor() string {
+	for _, v := range []string{s.opts.Author, os.Getenv(EnvAuthor), s.ws.Config.Defaults.Source.Author} {
+		if c := Clean(v); c != "" {
+			return c
+		}
+	}
+	return ""
+}
+
+// canElicit reports whether the request's client declared that it can put a
+// form to its user. A client declaring only URL elicitation cannot; one
+// declaring neither mode supports forms, as before modes existed.
+func canElicit(req *sdk.CallToolRequest) bool {
+	if req == nil || req.Session == nil {
+		return false
+	}
+	ip := req.Session.InitializeParams()
+	if ip == nil || ip.Capabilities == nil || ip.Capabilities.Elicitation == nil {
+		return false
+	}
+	e := ip.Capabilities.Elicitation
+	return e.Form != nil || e.URL == nil
 }
 
 // now applies an explicit now, then INTENTIONS_NOW, then the clock.

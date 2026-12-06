@@ -23,11 +23,11 @@ import (
 const EnvHTTPToken = "INTENTIONS_HTTP_TOKEN"
 
 func (a *app) serveCmd() *cobra.Command {
-	var useMCP, useAPI bool
+	var useMCP, useAPI, noElicit bool
 	var httpAddr, tokenFile string
 	var author, harness, model string
 	cmd := &cobra.Command{
-		Use:   "serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]",
+		Use:   "serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>] [--no-elicit]",
 		Short: "Serve this workspace to an MCP client over stdio or HTTP, and read-only REST views",
 		Long: `Runs a Model Context Protocol server bound to one workspace, resolved as every
 verb does (--workspace, $INTENTIONS_WORKSPACE, then intentions.yaml or a
@@ -60,7 +60,14 @@ GET /healthz answers {"status":"ok","version":...} without the token, for
 readiness probes; every other path is 404. A session whose client sends no
 name gets source.harness "http", so a remote caller is never taken for the
 person. On SIGTERM or SIGINT the server stops accepting connections, lets
-calls in flight finish for up to 30 s, and exits 0.`,
+calls in flight finish for up to 30 s, and exits 0.
+
+A terminus is the person's word, and no call from a client firms it. When a
+client declares the MCP elicitation capability, intention_firm on a tentative
+terminus asks the person directly, in the client's own form, and writes the
+firm as the person's act, attributed to the server's author (--author,
+$INTENTIONS_AUTHOR, then intentions.yaml), never the call's. --no-elicit turns
+this off, so a terminus is firmed only in the CLI.`,
 		Args: cobra.NoArgs,
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
 			useHTTP := cmd.Flags().Changed("http")
@@ -91,7 +98,7 @@ calls in flight finish for up to 30 s, and exits 0.`,
 			if err != nil {
 				return err
 			}
-			srv := imcp.New(imcp.Options{Workspace: ws, Version: version, Author: author, Harness: harness, Model: model, Remote: useHTTP})
+			srv := imcp.New(imcp.Options{Workspace: ws, Version: version, Author: author, Harness: harness, Model: model, Remote: useHTTP, NoElicit: noElicit})
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			if !useHTTP {
@@ -131,6 +138,7 @@ calls in flight finish for up to 30 s, and exits 0.`,
 	cmd.Flags().StringVar(&author, "author", "", "default source.author (else $INTENTIONS_AUTHOR, then intentions.yaml)")
 	cmd.Flags().StringVar(&harness, "harness", "", "default source.harness (else $INTENTIONS_HARNESS, intentions.yaml, then the client's name)")
 	cmd.Flags().StringVar(&model, "model", "", "default source.model")
+	cmd.Flags().BoolVar(&noElicit, "no-elicit", false, "never ask the person through the client to firm a terminus; firm termini only in the CLI")
 	return cmd
 }
 

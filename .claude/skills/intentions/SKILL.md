@@ -191,7 +191,10 @@ On failure stderr carries `{"error": {"code", "message"}}`; a refused write says
   because they said to, or because a policy they hold covers it. A terminus
   is the exception with no policy: no policy applies to one, and `firm` on a
   terminus is refused for any source carrying a harness. You may draft a
-  terminus; only the person firms it. The person's own act is recorded by
+  terminus; only the person firms it. Over MCP, when the client can ask the
+  person directly, `intention_firm` on a tentative terminus puts the question
+  to them in the client's own form, and it is firmed only if they confirm
+  there; call it only when they have asked to firm it. The person's own act is recorded by
   absence on an object and by name on a record: no `firmed_under` means the
   person firmed, `selector: person` means the person selected. That includes a policy: one you draft
   is tentative and authorises nothing until the person firms it, and
@@ -259,7 +262,9 @@ finding under `findings` in its result. The next revision refuses both.
   person's, that is your first question, before anything they mean to do.
   Draft their answer as a terminus, titled as that practice, and tell them the
   one command that makes it theirs: `intentions intention firm <id>`, run
-  with their author and no harness. Do not run it.
+  with their author and no harness. Do not run it. Over MCP, with a client
+  that can ask them, offer instead to put the question to them: when they
+  say yes, call `intention_firm` and the client asks them to confirm.
 - **A draft grounds nothing.** A terminus you add is `tentative`; `validate`
   reports it as `draft_terminus` at info level, and every intention that
   reaches only drafts stays `unserved`. Inventing termini silences nothing,
