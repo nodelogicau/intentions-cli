@@ -2,10 +2,10 @@
 
 ## Purpose
 
-`serve --mcp`: one Model Context Protocol server bound to one workspace, over stdio or Streamable HTTP, the tool surface and its results, the harness boundary, attribution from the handshake, the instructions, prompt and conventions resource, error mapping to the CLI's codes, and write serialisation.
+`serve --mcp`: one Model Context Protocol server, optionally beside the read-only REST views of `rest-api`, bound to one workspace, over stdio or Streamable HTTP, the tool surface and its results, the harness boundary, attribution from the handshake, the instructions, prompt and conventions resource, error mapping to the CLI's codes, and write serialisation.
 ## Requirements
 ### Requirement: MCP server bound to one workspace
-`intentions serve --mcp [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]` SHALL run a Model Context Protocol server bound at startup to exactly one workspace, resolved as every verb resolves it. Without `--http` the server SHALL speak stdio, and SHALL write nothing to stdout except JSON-RPC. With `--http` it SHALL speak Streamable HTTP as *HTTP transport* requires, and SHALL write nothing to stdout. Without a workspace it SHALL exit with code 5 and a message on stderr, before speaking either transport. `serve` without `--mcp` SHALL be a usage error, and so SHALL `--http-token-file` without `--http`.
+`intentions serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>]` SHALL run a server bound at startup to exactly one workspace, resolved as every verb resolves it. With `--mcp` it SHALL serve the Model Context Protocol. Without `--http` the server SHALL speak stdio, and SHALL write nothing to stdout except JSON-RPC. With `--http` it SHALL speak Streamable HTTP as *HTTP transport* requires, and SHALL write nothing to stdout. With `--api` it SHALL also serve the read-only REST views that `rest-api` defines, on the same listener. Without a workspace it SHALL exit with code 5 and a message on stderr, before speaking either transport. `serve` with neither `--mcp` nor `--api` SHALL be a usage error. So SHALL `--api` without `--http`, and `--http-token-file` without `--http`.
 
 #### Scenario: Started in a project
 - **WHEN** `intentions serve --mcp` is started in a directory whose ancestor has a `.intentions` pointer at a valid workspace
@@ -18,6 +18,10 @@
 #### Scenario: No workspace over HTTP
 - **WHEN** `intentions serve --mcp --http 127.0.0.1:8080` is started with no resolvable workspace
 - **THEN** the process exits with code 5 without listening
+
+#### Scenario: Neither protocol
+- **WHEN** `intentions serve --http 127.0.0.1:8080` is started
+- **THEN** it exits 2 with a message saying `serve` needs `--mcp` or `--api`
 
 ### Requirement: Tool surface
 The server SHALL expose tools named `workspace_status`, `desire_add`, `desire_edit`, `desire_adopt`, `desire_retire`, `desire_show`, `desire_list`, `intention_add`, `intention_edit`, `intention_firm`, `intention_retire`, `intention_show`, `intention_list`, `availability_add`, `availability_renew`, `availability_supersede`, `availability_retire`, `availability_list`, `commitment_import`, `commitment_adopt`, `commitment_accept`, `commitment_decline`, `commitment_cancel`, `commitment_show`, `commitment_list`, `generate`, `resolve`, `select`, `unresolved`, `check`, `acknowledge`, `bounds`, `validate`, and `migrate`. Each tool's structured result SHALL equal the corresponding CLI verb's `--json` output. Every write SHALL apply the same rules and refusals as the verb. Query tools SHALL be annotated read-only and no tool destructive. Inputs that name a window SHALL take `{calendar, clock, relative}`; a duration SHALL be a string or `{nominal, min, max}`; `serves` a list of `{id, role}`. `desire_adopt` SHALL write the intention first and the desire's retirement second, return both, refuse a retired desire, and refuse a bare adoption naming what is missing; `desire_retire` SHALL accept `abandoned` and `superseded` and refuse `adopted`.
