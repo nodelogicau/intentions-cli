@@ -136,7 +136,9 @@ INTENTIONS_HTTP_TOKEN=… intentions serve --mcp --workspace /data/planning --ht
   path is 404.
 - **A remote session is never the person.** A session whose handshake names
   no client gets `source.harness: http` (see [Attribution](#attribution)), so
-  it cannot firm a terminus by passing an author-only `source`.
+  it cannot firm a terminus by passing an author-only `source`. The one way a
+  session reaches the person's act is [asking them](#firming-a-terminus) in
+  the client's own form.
 - **Shutdown.** On SIGTERM or SIGINT the server stops accepting connections,
   lets calls in flight finish for up to 30 s, and exits 0. Clients
   re-initialise after a restart.
@@ -209,7 +211,7 @@ take the same keys either way. Every optional field may be omitted;
 | `desire_list` | `subject?`, `activity?`, `retired?` | `{desires, count}` |
 | `intention_add` | `title`, `subject?`, `duration?`, `window?`, `activity?`, `location[]?`, `parties[]?`, `serves[{id, role}]?`, `cadence?`, `habit?`, `preference?`, `auto_select?`, `auto_firm?`, `stability?`, `policy?`, `reference?`, `description?`, `timestamp?`, `source?` | `{id, type, path, version, object, created, findings?}`; `habit: true` is refused, since every call here carries a harness: holding an intention as habit is the person's act in the CLI |
 | `intention_edit` | `id`, any of the above, `external{system, uid}?`, `clear[]?` | `{…, previous_version, projection_changed, flags}`; `habit: false` or `clear: [habit]` brings a habit's plan back; `external` records the calendar hold the client wrote for a placed intention with no parties, needing no policy and leaving the version unchanged, and `clear: [external]` drops it; when an unretired commitment already carries the link the write is accepted and `findings` carries `hold_imported`, naming the commitment and both fixes |
-| `intention_firm` | `id`, `policy?`, `source?` | `{…, previous_version, policy?, findings?}` |
+| `intention_firm` | `id`, `policy?`, `source?` | `{…, previous_version, policy?, confirmed_by?, findings?}`; on a tentative terminus, a client that can ask the person puts the question to them, and `confirmed_by: elicitation` marks a firm they confirmed (see [Firming a terminus](#firming-a-terminus)) |
 | `intention_retire` | `id`, `kind`, `superseded_by?` (an id, or on a terminus an array of two or more), `reason?` | `{…, retired, findings?}`; on a terminus, `fulfilled` is refused, `superseded_by` must name a terminus of the subject (or a list of distinct ones, written sorted), and only a tentative terminus you drafted may be retired. `retired.superseded_by` is a string, or an array for a split, and a split's `findings` name each dependent left resting on it (`split_terminus`) |
 | `intention_show` | `id`, `now?` | `{…, serves_resolved, flags}` |
 | `intention_list` | `subject?`, `activity?`, `stability?`, `recurring?`, `placed?`, `unplaced?`, `instances_of?`, `retired?`, `external?`, `external_system?` | `{intentions, count}`; `external` (a UID) finds the holder of that calendar hold, retired or not, for an importer to skip |
@@ -268,10 +270,10 @@ act through this server is always a harness's act: `intention_firm` needs
 `policy`, and `select` needs either the person's `candidate` relayed by you or
 a `policy`, and the policy must be firm: a draft you wrote authorises
 nothing, and the refusal names the command the person runs. A terminus is the
-one thing no policy covers, so it is never
-firmed through this server: draft it tentative and give the person the CLI
-command, `intentions intention firm <id>`, run with their author and no
-harness. Until they do, it grounds nothing. Retiring a terminus is the
+one thing no policy covers: draft it tentative, and only the person firms it,
+in the client when it can ask them (see [Firming a terminus](#firming-a-terminus))
+or in the CLI with `intentions intention firm <id>`, run with their author and
+no harness. Until they do, it grounds nothing. Retiring a terminus is the
 person's act in the same way: `intention_retire` refuses a firm terminus and
 a draft the person wrote, and accepts only a tentative terminus you drafted.
 When a reason has changed, suggest the person supersede it with a firm
@@ -285,6 +287,43 @@ left empty, the literal text reaches the server. An unsubstituted `${…}` in
 any attribution value, whether flag, `INTENTIONS_*`, or config, is treated as
 absent, so it falls through to the workspace default rather than being
 recorded as the author.
+
+## Firming a terminus
+
+A terminus is the person's word, so no call from the model firms it. When the
+client declares the MCP **elicitation** capability, the server asks the person
+instead:
+
+1. The model calls `intention_firm{id}` on a tentative terminus, with no
+   `policy`, once the person has asked to firm it.
+2. The server puts a form to the person through the client: "Firm the terminus
+   "<title>" for <subject>?", with its description, id and any `auto_firm` or
+   `auto_select` terms, and one checkbox, `firm`. The server builds the message
+   from the file alone. Nothing the model passed, except the id, reaches it.
+3. If the person confirms, the server writes `stability: firm` with
+   `source: {author}` and nothing else, exactly what the CLI writes, and the
+   result carries `confirmed_by: elicitation`. The author is the server's own
+   (`--author`, `INTENTIONS_AUTHOR`, then `intentions.yaml`), never the
+   call's. If they decline or cancel, nothing is written and the result is
+   `refused`.
+4. If the terminus changed while they were asked (edited, retitled, made a
+   policy, firmed or retired elsewhere), nothing is written and the result is
+   `refused`: ask again so they see it as it is now.
+
+On protocol `2026-07-28` and later the question travels as an input request
+with a signed request state (multi round-trip requests); for older clients
+the server sends `elicitation/create` during the call. A client without the
+capability gets the usual refusal, which says it cannot ask the person and
+names the CLI command.
+
+Of the clients checked, Claude Code shows the form and Claude Desktop does not
+yet declare elicitation; see the [README](../README.md#firming-a-terminus-from-a-client)
+for the list.
+
+The guarantee is only as strong as the client: one that answered forms itself
+would defeat it. Start the server with `--no-ask` to turn this off and keep
+firming termini to the CLI, for example on a hosted server shared by
+automated clients.
 
 ## Reviewing what a Desktop conversation wrote
 

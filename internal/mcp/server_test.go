@@ -34,9 +34,16 @@ var harnessFormat = model.Format01
 
 func newHarness(t *testing.T, clientName string, opts Options) *harness {
 	t.Helper()
+	return newHarnessWith(t, clientName, opts, nil, ada)
+}
+
+// newHarnessWith is newHarness with client options (an elicitation handler,
+// say) and the workspace's default author, which may be empty.
+func newHarnessWith(t *testing.T, clientName string, opts Options, copts *sdk.ClientOptions, author string) *harness {
+	t.Helper()
 	cfg := store.NewConfig()
 	cfg.Format = harnessFormat
-	cfg.Defaults.Source.Author = ada
+	cfg.Defaults.Source.Author = author
 	cfg.Defaults.Subject = ada
 	cfg.Resolver.Timezone = "Australia/Melbourne"
 	ws, _, err := store.Init(filepath.Join(t.TempDir(), "planning"), cfg)
@@ -53,7 +60,7 @@ func newHarness(t *testing.T, clientName string, opts Options) *harness {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = srv.Run(ctx, st) }()
-	cs, err := sdk.NewClient(&sdk.Implementation{Name: clientName, Version: "1"}, nil).Connect(ctx, ct, nil)
+	cs, err := sdk.NewClient(&sdk.Implementation{Name: clientName, Version: "1"}, copts).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

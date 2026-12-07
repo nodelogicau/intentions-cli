@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/nodelogicau/intentions-cli/internal/apperr"
@@ -26,7 +27,7 @@ func (s *Server) registerTools() {
 		Description: "Edit an intention in place: fill the plan in as it becomes definite. Each field given replaces its own; each window anchor given replaces its own; `clear` removes optional fields. Prose edits leave the version unchanged. Refuses a retired intention, a subject change, a cycle in serves, firm by a harness without policy, and habit: true from you, since holding a recurring intention as habit is the person's act: suggest it after a run of fulfilled instances and give them `intentions intention edit <id> --habit`; habit: false (or clear: [habit]) brings the plan back and is yours to do when they ask. After writing a busy hold to the person's calendar for a placed intention with no parties, record it as external {system, uid}: no policy, version unchanged; refused on an unplaced intention, on one with parties (its hold belongs on its commitment), and for a uid another intention holds. Results equal `intentions intention edit --json`."},
 		s.intentionEdit)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "intention_firm", Annotations: additive,
-		Description: "Set stability to firm. A person's act needs nothing; a harness (you, when this session identifies one) must pass `policy`, a terminus of the subject carrying auto_firm whose terms the intention satisfies, and the file then records firmed_under. Refused otherwise: never firm because the person sounds sure. On a terminus it refuses any policy and any harness: a terminus is the person's word, firmed only by a call naming an author and no harness, and it grounds nothing until then."},
+		Description: "Set stability to firm. A person's act needs nothing; a harness (you, when this session identifies one) must pass `policy`, a terminus of the subject carrying auto_firm whose terms the intention satisfies, and the file then records firmed_under. Refused otherwise: never firm because the person sounds sure. A terminus is the person's word and grounds nothing until they firm it; no policy applies to one. Only the person firms it: when this client can ask them, calling intention_firm on a tentative terminus puts the question to them in the client's own form, and the firm is written as their act only if they confirm (the result then carries confirmed_by: elicitation); otherwise give them `intentions intention firm <id>` to run in the CLI. Call it on a terminus only when the person has asked to firm it, never because they sound sure."},
 		s.intentionFirm)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "intention_retire", Annotations: additive,
 		Description: "Append a retirement record: fulfilled, abandoned, or superseded (with superseded_by). Nothing is deleted; the file stays and every reference to it still resolves. A retired intention refuses further edits. A terminus admits abandoned and superseded only, superseded by a terminus of its subject, or by an array of two or more when one self was found to be several (the result then names each dependent left resting on the split: ask the person which successor each is for, and never re-point one yourself); a firm terminus, or a draft the person wrote, is the person's to retire in the CLI, and you may retire only a tentative terminus you drafted. Retiring a terminus that something still rests on is refused: suggest the person supersede it with one or more termini, at least one firm, when the reason has changed, or set it tentative to withdraw it."},
@@ -460,6 +461,10 @@ type firmIn struct {
 func (s *Server) intentionFirm(ctx context.Context, req *sdk.CallToolRequest, in firmIn) (*sdk.CallToolResult, any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if req != nil && req.Params != nil && (req.Params.RequestState != "" || len(req.Params.InputResponses) > 0) {
+		res, out := s.firmConfirmed(req, in)
+		return res, out, nil
+	}
 	g, err := s.load()
 	if err != nil {
 		return errResult(err), nil, nil
@@ -475,32 +480,155 @@ func (s *Server) intentionFirm(ctx context.Context, req *sdk.CallToolRequest, in
 		return errResult(apperr.Refused("%s is already firm", before.ID)), nil, nil
 	}
 	src := s.source(req, in.Source)
+	if before.IsTerminus() && in.Policy == "" && src.Harness != "" && !s.opts.NoAsk {
+		return s.askToFirm(g, req, before, src), nil, nil
+	}
 	fu, err := model.CheckFirm(g, before, src, in.Policy)
 	if err != nil {
 		return errResult(err), nil, nil
 	}
+	res, out := s.writeFirm(g, before, src, fu)
+	if in.Policy != "" && out != nil {
+		out["policy"] = in.Policy
+	}
+	return res, out, nil
+}
+
+// firmInput is the id of the one input request intention_firm makes.
+const firmInput = "firm"
+
+// askToFirm answers a harness's firm of a tentative terminus. When the client
+// can ask its user, the result asks the person to confirm, through a form the
+// client shows them (an input request, under multi round-trip requests; the
+// SDK sends it as elicitation/create to an older client). The model writes
+// none of it and sees only the outcome. Otherwise it is today's refusal.
+func (s *Server) askToFirm(g *store.Graph, req *sdk.CallToolRequest, t *model.Intention, src model.Source) *sdk.CallToolResult {
+	if !canElicit(req) {
+		_, err := model.CheckFirm(g, t, src, "")
+		var r *model.Refusal
+		if asRefusal(err, &r) {
+			err = apperr.Refused("%s. This client cannot ask you directly; firm it with `intentions intention firm %s`", r.Message, t.ID)
+		}
+		return errResult(err)
+	}
+	if s.personAuthor() == "" {
+		return errResult(apperr.Refused("no author is configured for this server (--author, %s or defaults.source.author in intentions.yaml), so there is no person to ask to firm %s; firm it with `intentions intention firm %s`", EnvAuthor, t.ID, t.ID))
+	}
+	msg := firmMessage(t)
+	ver, err := projection.Version(t)
+	if err != nil {
+		return errResult(err)
+	}
+	return &sdk.CallToolResult{
+		InputRequests: sdk.InputRequestMap{firmInput: &sdk.ElicitParams{Mode: "form", Message: msg, RequestedSchema: firmSchema}},
+		RequestState:  s.signState(firmState{ID: t.ID, Version: ver, Message: digest(msg)}),
+	}
+}
+
+// firmConfirmed handles the retry carrying the person's answer. Under the
+// write lock it verifies the state this server issued, reloads, and firms
+// only a terminus still as the person was shown it.
+func (s *Server) firmConfirmed(req *sdk.CallToolRequest, in firmIn) (*sdk.CallToolResult, any) {
+	st, ok := s.openState(req.Params.RequestState)
+	if !ok || st.ID != in.ID || s.opts.NoAsk {
+		return errResult(apperr.Refused("the confirmation for %s was not one this server asked for; nothing was written", in.ID)), nil
+	}
+	er, _ := req.Params.InputResponses[firmInput].(*sdk.ElicitResult)
+	if er == nil || er.Action != "accept" || er.Content["firm"] != true {
+		return errResult(apperr.Refused("the person did not confirm firming %s; nothing was written", in.ID)), nil
+	}
+	author := s.personAuthor()
+	if author == "" {
+		return errResult(apperr.Refused("no author is configured for this server, so there is no person to firm %s as; nothing was written", in.ID)), nil
+	}
+	g, err := s.load()
+	if err != nil {
+		return errResult(err), nil
+	}
+	changed := apperr.Refused("%s changed while the person was asked; nothing was written. Ask again to show them the terminus as it is now", in.ID)
+	t, err := getIntention(g, in.ID)
+	if err != nil || t.Retired != nil || t.Stability == "firm" || !t.IsTerminus() {
+		return errResult(changed), nil
+	}
+	// A prose edit leaves the version alone but changes what the person read,
+	// so the message must match too.
+	if v, err := projection.Version(t); err != nil || v != st.Version || digest(firmMessage(t)) != st.Message {
+		return errResult(changed), nil
+	}
+	src := model.Source{Author: author}
+	if _, err := model.CheckFirm(g, t, src, ""); err != nil {
+		return errResult(err), nil
+	}
+	r, out := s.writeFirm(g, t, src, "")
+	if out != nil {
+		out["confirmed_by"] = "elicitation"
+	}
+	return r, out
+}
+
+// firmMessage is what the person is shown, built from the terminus's file
+// alone: nothing the model passed, apart from the id it named, reaches it.
+func firmMessage(t *model.Intention) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Firm the terminus %q for %s?", t.Title, t.Subject)
+	if d := strings.TrimSpace(t.Description); d != "" {
+		b.WriteString(" " + d)
+	}
+	fmt.Fprintf(&b, " (id %s)\n\nFirming it makes it something every intention of %s can rest on, and only you can make it so.", t.ID, t.Subject)
+	if t.AutoFirm != nil {
+		fmt.Fprintf(&b, " It is also a policy: an AI harness may then firm, on your behalf, intentions that serve it and meet %s.", policyText(t.AutoFirm))
+	}
+	if t.AutoSelect != nil {
+		fmt.Fprintf(&b, " It is also a policy: an AI harness may then select a time, on your behalf, for intentions that serve it and meet %s.", policyText(t.AutoSelect))
+	}
+	return b.String()
+}
+
+// policyText is a condition in the form intention_add accepts.
+func policyText(p *model.Policy) string {
+	var terms []string
+	if p.MaxDuration != nil {
+		terms = append(terms, "max_duration="+p.MaxDuration.String())
+	}
+	if p.Stability != "" {
+		terms = append(terms, "stability="+p.Stability)
+	}
+	if len(terms) == 0 {
+		return "no condition"
+	}
+	return strings.Join(terms, ",")
+}
+
+// firmSchema is the form: one required boolean, firm.
+var firmSchema = &jsonschema.Schema{
+	Type: "object",
+	Properties: map[string]*jsonschema.Schema{
+		"firm": {Type: "boolean", Title: "Firm this terminus", Description: "Yes: it is mine, and I make it firm."},
+	},
+	Required: []string{"firm"},
+}
+
+// writeFirm writes before as firm by src and returns the CLI's result.
+func (s *Server) writeFirm(g *store.Graph, before *model.Intention, src model.Source, fu string) (*sdk.CallToolResult, map[string]any) {
 	o := *before
 	o.Stability, o.FirmedUnder, o.Source = "firm", fu, src
 	prev, _ := projection.Version(before)
-	if ts, err := writeTime(""); err != nil {
-		return errResult(err), nil, nil
-	} else {
-		o.Timestamp = ts
+	ts, err := writeTime("")
+	if err != nil {
+		return errResult(err), nil
 	}
+	o.Timestamp = ts
 	if err := s.write(&o); err != nil {
-		return errResult(err), nil, nil
+		return errResult(err), nil
 	}
 	out, err := render.Object(&o)
 	if err != nil {
-		return errResult(err), nil, nil
+		return errResult(err), nil
 	}
 	out["previous_version"] = prev
 	out["source"] = src
-	if in.Policy != "" {
-		out["policy"] = in.Policy
-	}
 	fs := attachFindings(out, g, &o)
-	return okResult(fmt.Sprintf("Firmed %s (%s -> %s)", o.ID, prev, o.Version) + findingsText(fs)), out, nil
+	return okResult(fmt.Sprintf("Firmed %s (%s -> %s)", o.ID, prev, o.Version) + findingsText(fs)), out
 }
 
 type retireIn struct {
