@@ -34,6 +34,20 @@ All notable changes to `intentions` are recorded here. The format follows
   - **Clients checked:** Claude Code 2.1.337 shows the form. Claude Desktop
     (local agent mode) declares no elicitation yet, so its users still firm
     termini in the CLI. claude.ai over HTTP is unchecked.
+- **Claude Desktop users can firm a terminus in a view.** Desktop declares no
+  elicitation, but it does declare MCP Apps. For such a client over stdio,
+  `intention_firm`'s refusal now names `terminus_ask{id}`, which shows the
+  person a view in the conversation with the same server-built message and
+  **Firm** / **Not now** buttons.
+  - **The model can't press them.** The buttons call `terminus_ask_open` and
+    `terminus_ask_answer`, which are app-only: the host keeps them from the
+    model, and the server lists them only to sessions that can show the view.
+  - **The same record and checks** as elicitation: the server's author, no
+    harness, a signed state the view alone receives, and nothing written if
+    the terminus changed after the view opened. The result adds
+    `confirmed_by: view`.
+  - **Stdio only.** Over HTTP the tools refuse, because Desktop lets a model
+    reach a view's tools on remote connectors. `--no-ask` turns it off.
 
 ## [0.19.0] - 2026-12-06
 

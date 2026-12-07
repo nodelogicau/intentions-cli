@@ -405,8 +405,17 @@ client can ask the person directly (it declares MCP elicitation),
 client's own form, built by the server from the file. If they confirm, it is
 firmed as their act: `source.author` from the server's configuration, no
 harness, exactly as `intentions intention firm` writes it. Otherwise nothing
-is written. A client that cannot ask gets the refusal naming the CLI command.
-`serve --mcp --no-ask` turns this off. See
+is written.
+
+A client that cannot ask by elicitation but can show an MCP App view, as Claude
+Desktop can, gets a refusal naming `terminus_ask` instead. That tool shows the
+person a small view in the conversation, with the same message and **Firm** /
+**Not now** buttons. The buttons call tools only the view can reach, never the
+model, and a click on **Firm** writes the same record, with
+`confirmed_by: view` in the result. This works over stdio only, which is how
+the Desktop bundle runs; over HTTP the refusal names the CLI command.
+
+`serve --mcp --no-ask` turns both off. See
 [docs/mcp.md](docs/mcp.md#firming-a-terminus).
 
 Clients checked (December 2026):
@@ -414,10 +423,8 @@ Clients checked (December 2026):
 | Client | Can ask the person | What happens |
 |---|---|---|
 | Claude Code 2.1.337 | Yes: declares form and URL elicitation, on protocol `2026-07-28` | The form appears in the terminal; a confirmation firms the terminus as the person's act |
-| Claude Desktop (local agent mode) | No: declares no elicitation, on protocol `2025-11-25` | Refused, naming `intentions intention firm <id>` to run in the CLI |
+| Claude Desktop (local agent mode) | Through the view: declares MCP Apps but no elicitation, on protocol `2025-11-25` | `terminus_ask` shows the view; a click on **Firm** firms the terminus as the person's act. **Not now** leaves it tentative. The model is not offered the view's tools and cannot call them, through the App view tool list either; the view's calls come over a second connection Desktop opens for it |
 | claude.ai over HTTP | Not checked | |
-
-Claude Desktop users still firm termini in the CLI for now.
 
 ## Attribution
 

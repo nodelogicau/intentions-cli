@@ -16,7 +16,16 @@ type firmState struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
 	Message string `json:"message"` // sha256 of the message shown
+	// Purpose is the channel that asked: an elicitation's state is answered
+	// by the client, a view's by the view, and neither stands in for the other.
+	Purpose string `json:"purpose"`
 }
+
+// The channels through which the server asks the person.
+const (
+	purposeElicitation = "elicitation"
+	purposeView        = "view"
+)
 
 // newStateKey is the per-process key signing request state, so that a client
 // cannot present a confirmation for a question this server never asked.

@@ -212,6 +212,7 @@ take the same keys either way. Every optional field may be omitted;
 | `intention_add` | `title`, `subject?`, `duration?`, `window?`, `activity?`, `location[]?`, `parties[]?`, `serves[{id, role}]?`, `cadence?`, `habit?`, `preference?`, `auto_select?`, `auto_firm?`, `stability?`, `policy?`, `reference?`, `description?`, `timestamp?`, `source?` | `{id, type, path, version, object, created, findings?}`; `habit: true` is refused, since every call here carries a harness: holding an intention as habit is the person's act in the CLI |
 | `intention_edit` | `id`, any of the above, `external{system, uid}?`, `clear[]?` | `{…, previous_version, projection_changed, flags}`; `habit: false` or `clear: [habit]` brings a habit's plan back; `external` records the calendar hold the client wrote for a placed intention with no parties, needing no policy and leaving the version unchanged, and `clear: [external]` drops it; when an unretired commitment already carries the link the write is accepted and `findings` carries `hold_imported`, naming the commitment and both fixes |
 | `intention_firm` | `id`, `policy?`, `source?` | `{…, previous_version, policy?, confirmed_by?, findings?}`; on a tentative terminus, a client that can ask the person puts the question to them, and `confirmed_by: elicitation` marks a firm they confirmed (see [Firming a terminus](#firming-a-terminus)) |
+| `terminus_ask` | `id` | `{id, title, asked: "view"}`; shows the person the view in which they firm the terminus themselves. Writes nothing. Only for a stdio client that can show MCP App views and cannot be asked by elicitation (see [In a view](#in-a-view)) |
 | `intention_retire` | `id`, `kind`, `superseded_by?` (an id, or on a terminus an array of two or more), `reason?` | `{…, retired, findings?}`; on a terminus, `fulfilled` is refused, `superseded_by` must name a terminus of the subject (or a list of distinct ones, written sorted), and only a tentative terminus you drafted may be retired. `retired.superseded_by` is a string, or an array for a split, and a split's `findings` name each dependent left resting on it (`split_terminus`) |
 | `intention_show` | `id`, `now?` | `{…, serves_resolved, flags}` |
 | `intention_list` | `subject?`, `activity?`, `stability?`, `recurring?`, `placed?`, `unplaced?`, `instances_of?`, `retired?`, `external?`, `external_system?` | `{intentions, count}`; `external` (a UID) finds the holder of that calendar hold, retired or not, for an importer to skip |
@@ -314,14 +315,43 @@ On protocol `2026-07-28` and later the question travels as an input request
 with a signed request state (multi round-trip requests); for older clients
 the server sends `elicitation/create` during the call. A client without the
 capability gets the usual refusal, which says it cannot ask the person and
-names the CLI command.
+names the CLI command, or `terminus_ask` when the client can show a view.
 
-Of the clients checked, Claude Code shows the form and Claude Desktop does not
-yet declare elicitation; see the [README](../README.md#firming-a-terminus-from-a-client)
-for the list.
+### In a view
 
-The guarantee is only as strong as the client: one that answered forms itself
-would defeat it. Start the server with `--no-ask` to turn this off and keep
+Claude Desktop declares no elicitation, but it does declare MCP Apps
+(`io.modelcontextprotocol/ui`), which lets a server show a small HTML view in
+the conversation. For a stdio session whose client declares MCP Apps and not
+elicitation, `intention_firm`'s refusal names `terminus_ask{id}`:
+
+1. The model calls `terminus_ask{id}`. It writes nothing; the host shows the
+   view `ui://intentions/terminus-ask.html`, embedded in the binary.
+2. The view calls `terminus_ask_open{id}` and shows the message the server
+   built from the file, the same as the elicitation form's, with **Firm** and
+   **Not now**.
+3. A click calls `terminus_ask_answer{state, firm}`. The server checks the
+   signed state, re-checks the terminus as in step 4 above, and writes the
+   same record; the result carries `confirmed_by: view`. The view then tells
+   the model the outcome.
+
+`terminus_ask_open` and `terminus_ask_answer` are marked app-only
+(`_meta.ui.visibility: ["app"]`), so the host keeps them from the model. They
+are also left out of `tools/list`, and refused, for any session that cannot
+show the view, so a client that ignores the marking never offers them to its
+model. A state issued for the view is not accepted as an elicitation's, nor
+the other way round.
+
+Over HTTP all three tools refuse. In Desktop, a model can reach an open view's
+tools for remote connectors but not for local ones, so the view is offered
+only over stdio, which is how the Desktop bundle runs.
+
+Of the clients checked, Claude Code shows the form and Claude Desktop shows the
+view; see the [README](../README.md#firming-a-terminus-from-a-client) for the
+list.
+
+The guarantee is only as strong as the client: one that answered forms itself,
+or let its model call app-only tools, would defeat it. Start the server with
+`--no-ask` to turn both off and keep
 firming termini to the CLI, for example on a hosted server shared by
 automated clients.
 

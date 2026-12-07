@@ -263,7 +263,10 @@ finding under `findings` in its result. The next revision refuses both.
   one command that makes it theirs: `intentions intention firm <id>`, run
   with their author and no harness. Do not run it. Over MCP, with a client
   that can ask them, offer instead to put the question to them: when they
-  say yes, call `intention_firm` and the client asks them to confirm.
+  say yes, call `intention_firm` and the client asks them to confirm. If its
+  refusal names `terminus_ask`, call that instead: it shows them a view in
+  the conversation where they firm it themselves with one click. Wait for
+  their answer; you are told it, and you never answer for them.
 - **A draft grounds nothing.** A terminus you add is `tentative`; `validate`
   reports it as `draft_terminus` at info level, and every intention that
   reaches only drafts stays `unserved`. Inventing termini silences nothing,

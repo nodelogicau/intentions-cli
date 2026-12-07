@@ -23,9 +23,10 @@ const (
 )
 
 type harness struct {
-	t  *testing.T
-	ws *store.Workspace
-	cs *sdk.ClientSession
+	t   *testing.T
+	ws  *store.Workspace
+	cs  *sdk.ClientSession
+	srv *Server
 }
 
 // harnessFormat is the workspace format newHarness creates; tests that need
@@ -65,7 +66,7 @@ func newHarnessWith(t *testing.T, clientName string, opts Options, copts *sdk.Cl
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cs.Close() })
-	return &harness{t: t, ws: ws, cs: cs}
+	return &harness{t: t, ws: ws, cs: cs, srv: srv}
 }
 
 func (h *harness) call(name string, args map[string]any) (map[string]any, bool, string) {
@@ -172,10 +173,18 @@ func TestInstructionsPromptAndTools(t *testing.T) {
 		t.Error("prompt text should equal instructions")
 	}
 	rs, err := h.cs.ListResources(context.Background(), nil)
-	if err != nil || len(rs.Resources) != 1 || !strings.HasPrefix(rs.Resources[0].URI, "file://") {
+	if err != nil || len(rs.Resources) != 2 {
 		t.Fatalf("resources: %v %v", rs, err)
 	}
-	rr, err := h.cs.ReadResource(context.Background(), &sdk.ReadResourceParams{URI: rs.Resources[0].URI})
+	conv := ""
+	for _, r := range rs.Resources {
+		if strings.HasPrefix(r.URI, "file://") {
+			conv = r.URI
+		} else if r.URI != askViewURI {
+			t.Errorf("unexpected resource %s", r.URI)
+		}
+	}
+	rr, err := h.cs.ReadResource(context.Background(), &sdk.ReadResourceParams{URI: conv})
 	if err != nil || rr.Contents[0].Text != h.file(store.ConventionsFile) {
 		t.Errorf("resource read: %v", err)
 	}
@@ -184,7 +193,7 @@ func TestInstructionsPromptAndTools(t *testing.T) {
 	for _, tl := range tools.Tools {
 		names[tl.Name] = tl
 	}
-	want := []string{"workspace_status", "desire_add", "desire_edit", "desire_adopt", "desire_retire", "desire_show", "desire_list", "intention_add", "intention_edit", "intention_firm", "intention_retire", "intention_show", "intention_list", "availability_add", "availability_renew", "availability_supersede", "availability_retire", "availability_list", "commitment_import", "commitment_adopt", "commitment_accept", "commitment_decline", "commitment_cancel", "commitment_show", "commitment_list", "generate", "resolve", "select", "unresolved", "check", "acknowledge", "bounds", "validate", "migrate"}
+	want := []string{"workspace_status", "desire_add", "desire_edit", "desire_adopt", "desire_retire", "desire_show", "desire_list", "intention_add", "intention_edit", "intention_firm", "intention_retire", "intention_show", "intention_list", "availability_add", "availability_renew", "availability_supersede", "availability_retire", "availability_list", "commitment_import", "commitment_adopt", "commitment_accept", "commitment_decline", "commitment_cancel", "commitment_show", "commitment_list", "generate", "resolve", "select", "unresolved", "check", "acknowledge", "bounds", "validate", "migrate", "terminus_ask"}
 	if len(names) != len(want) {
 		t.Errorf("%d tools, want %d", len(names), len(want))
 	}
@@ -214,7 +223,7 @@ func TestInstructionsPromptAndTools(t *testing.T) {
 		"availability_add": {"subject", "capacity", "window"}, "availability_renew": {"id", "valid_until"}, "availability_supersede": {"id"}, "availability_retire": {"id", "kind"},
 		"commitment_import": {"event"}, "commitment_adopt": {"id", "intention"},
 		"commitment_accept": {"id"}, "commitment_decline": {"id"}, "commitment_cancel": {"id"}, "commitment_show": {"id"},
-		"resolve": {"id"}, "select": {"id"}, "acknowledge": {"id", "kind"},
+		"resolve": {"id"}, "select": {"id"}, "acknowledge": {"id", "kind"}, "terminus_ask": {"id"},
 	}
 	for _, n := range want {
 		b, _ := json.Marshal(names[n].InputSchema)
