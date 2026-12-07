@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firm a terminus</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0; padding: 14px 16px;
+    font: 14px/1.45 var(--font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--color-text-primary, CanvasText);
+    background: var(--color-background-primary, transparent);
+  }
+  #message { white-space: pre-wrap; margin: 0 0 12px; }
+  .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button {
+    font: inherit; padding: 6px 16px; cursor: pointer;
+    border-radius: var(--border-radius-md, 6px);
+    border: 1px solid var(--color-border-primary, rgba(127,127,127,.5));
+    background: var(--color-background-secondary, transparent);
+    color: inherit;
+  }
+  button.primary {
+    background: var(--color-text-primary, CanvasText);
+    color: var(--color-background-primary, Canvas);
+    border-color: transparent;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  #outcome { margin: 10px 0 0; color: var(--color-text-secondary, GrayText); }
+  #outcome:empty { display: none; }
+</style>
+</head>
+<body>
+<p id="message">Loading the terminus…</p>
+<div class="actions" id="actions" hidden>
+  <button class="primary" id="firm">Firm</button>
+  <button id="later">Not now</button>
+</div>
+<p id="outcome"></p>
+<script>
+"use strict";
+// The intentions terminus_ask view (MCP Apps). The model opened it; only the
+// person's click here firms the terminus, through app-only tools the model
+// cannot see. It makes no requests of its own beyond the host.
+const $ = (id) => document.getElementById(id);
+let seq = 0, id = null, state = null, title = null, opened = false;
+const pending = new Map();
+
+function send(m) { window.parent.postMessage(m, "*"); }
+function request(method, params) {
+  return new Promise((resolve, reject) => {
+    const n = ++seq;
+    pending.set(n, { resolve, reject });
+    send({ jsonrpc: "2.0", id: n, method, params });
+  });
+}
+function notify(method, params) { send({ jsonrpc: "2.0", method, params }); }
+
+function errorText(r) {
+  const e = r && r.structuredContent && r.structuredContent.error;
+  if (e && e.message) return e.message;
+  const c = r && r.content && r.content[0];
+  return (c && c.text) || "Something went wrong.";
+}
+async function call(name, args) {
+  const r = await request("tools/call", { name, arguments: args });
+  if (r.isError) throw new Error(errorText(r));
+  return r.structuredContent || {};
+}
+
+function resize() {
+  notify("ui/notifications/size-changed", { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight });
+}
+function show(message, outcome) {
+  if (message != null) $("message").textContent = message;
+  if (outcome != null) $("outcome").textContent = outcome;
+  resize();
+}
+function tellModel(text) {
+  request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => {});
+}
+
+async function open() {
+  if (opened || !id) return;
+  opened = true;
+  try {
+    const r = await call("terminus_ask_open", { id });
+    title = r.title || id;
+    if (r.already_firm) { show(r.message, ""); return; }
+    state = r.state;
+    show(r.message, "");
+    $("actions").hidden = false;
+    resize();
+  } catch (e) {
+    show("This terminus can't be firmed here.", e.message);
+  }
+}
+
+async function answer(firm) {
+  $("firm").disabled = $("later").disabled = true;
+  try {
+    await call("terminus_ask_answer", { state, firm });
+    show(null, "Firmed. It is yours, and everything of yours can rest on it.");
+    tellModel(`The person firmed the terminus "${title}" (${id}) in the view.`);
+  } catch (e) {
+    if (!firm) {
+      show(null, "Not firmed. It stays a draft.");
+      tellModel(`The person chose not to firm the terminus "${title}" (${id}) now. It stays tentative.`);
+    } else {
+      show(null, e.message);
+      tellModel(`Firming the terminus "${title}" (${id}) did not go through: ${e.message}`);
+    }
+  }
+}
+
+$("firm").addEventListener("click", () => answer(true));
+$("later").addEventListener("click", () => answer(false));
+
+window.addEventListener("message", (ev) => {
+  if (ev.source !== window.parent) return;
+  const m = ev.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.id != null && !m.method) {
+    const p = pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id);
+    if (m.error) p.reject(new Error(m.error.message || "request failed"));
+    else p.resolve(m.result);
+    return;
+  }
+  const params = m.params || {};
+  switch (m.method) {
+    case "ui/notifications/tool-input":
+      if (params.arguments && params.arguments.id) id = params.arguments.id;
+      open();
+      break;
+    case "ui/notifications/tool-result":
+      if (params.isError) { show("This terminus can't be firmed here.", errorText(params)); opened = true; break; }
+      if (!id && params.structuredContent && params.structuredContent.id) id = params.structuredContent.id;
+      open();
+      break;
+    case "ui/notifications/host-context-changed":
+      theme(params);
+      break;
+  }
+  if (m.id != null && m.method) send({ jsonrpc: "2.0", id: m.id, result: {} });
+});
+
+function theme(ctx) {
+  const vars = ctx && ctx.styles && ctx.styles.variables;
+  if (vars) for (const [k, v] of Object.entries(vars)) if (v) document.documentElement.style.setProperty(k, v);
+  if (ctx && ctx.theme) document.documentElement.style.colorScheme = ctx.theme;
+}
+
+(async () => {
+  try {
+    const r = await request("ui/initialize", {
+      protocolVersion: "2026-01-26",
+      appInfo: { name: "intentions-terminus-ask", version: "1" },
+      appCapabilities: {},
+    });
+    theme(r && r.hostContext);
+    notify("ui/notifications/initialized", {});
+    resize();
+  } catch (e) {
+    show("This view could not connect to the host.", e.message);
+  }
+})();
+</script>
+</body>
+</html>

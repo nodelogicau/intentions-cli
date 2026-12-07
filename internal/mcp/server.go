@@ -40,7 +40,8 @@ type Options struct {
 	// RemoteHarness rather than leaving it unset.
 	Remote bool
 	// NoAsk turns off firming a terminus by asking the person through the
-	// client (elicitation), restoring the CLI-only rule for every client.
+	// client (elicitation or the app view), restoring the CLI-only rule for
+	// every client.
 	NoAsk bool
 }
 
@@ -86,8 +87,9 @@ func New(o Options) *Server {
 	o.Author, o.Harness, o.Model = Clean(o.Author), Clean(o.Harness), Clean(o.Model)
 	s := &Server{ws: o.Workspace, opts: o, stateKey: newStateKey()}
 	s.srv = sdk.NewServer(&sdk.Implementation{Name: "intentions", Version: skill.NormaliseVersion(o.Version)}, &sdk.ServerOptions{Instructions: s.instructions()})
-	s.srv.AddReceivingMiddleware(withDataText)
+	s.srv.AddReceivingMiddleware(withDataText, s.hideAppOnly)
 	s.registerTools()
+	s.registerTerminusAsk()
 	s.registerConventionsResource()
 	s.srv.AddPrompt(&sdk.Prompt{Name: PromptName, Description: "The intentions discipline: list before you add, a duration and a window never a slot, draft tentative, resolve then ask, a policy is the only way a harness firms or selects alone."}, func(ctx context.Context, req *sdk.GetPromptRequest) (*sdk.GetPromptResult, error) {
 		return &sdk.GetPromptResult{Description: "intentions discipline", Messages: []*sdk.PromptMessage{{Role: "user", Content: &sdk.TextContent{Text: s.instructions()}}}}, nil
@@ -111,7 +113,7 @@ func (s *Server) instructions() string {
 		fmt.Fprintf(&b, ", whose default subject is %s", subj)
 	}
 	b.WriteString(". Everything you write lands as YAML files there for a person to review, typically through a git pull request; nothing is committed for you.\n\n")
-	b.WriteString("Tool names are the Intentions Format's Reference Tool Set (README, Reference Tool Set), exposed here as listed: desire_*, intention_*, availability_*, commitment_*, generate, resolve, select, unresolved, check, acknowledge, bounds, validate, migrate, workspace_status. Every result equals the corresponding CLI verb's --json output.\n")
+	b.WriteString("Tool names are the Intentions Format's Reference Tool Set (README, Reference Tool Set), exposed here as listed: desire_*, intention_*, availability_*, commitment_*, generate, resolve, select, unresolved, check, acknowledge, bounds, validate, migrate, workspace_status. Every result equals the corresponding CLI verb's --json output. terminus_ask, which has no CLI verb, shows the person a view in which they can firm a terminus; where this client can show it, intention_firm's refusal names it.\n")
 	b.Write(skill.Body())
 	if content, err := os.ReadFile(filepath.Join(s.ws.Root, store.ConventionsFile)); err == nil && len(strings.TrimSpace(string(content))) > 0 {
 		b.WriteString("\n\n## Workspace conventions (" + store.ConventionsFile + ")\n\n")
@@ -211,15 +213,24 @@ func (s *Server) personAuthor() string {
 // form to its user. A client declaring only URL elicitation cannot; one
 // declaring neither mode supports forms, as before modes existed.
 func canElicit(req *sdk.CallToolRequest) bool {
-	if req == nil || req.Session == nil {
+	return elicits(clientCaps(req))
+}
+
+func elicits(c *sdk.ClientCapabilities) bool {
+	if c == nil || c.Elicitation == nil {
 		return false
 	}
-	ip := req.Session.InitializeParams()
-	if ip == nil || ip.Capabilities == nil || ip.Capabilities.Elicitation == nil {
-		return false
-	}
-	e := ip.Capabilities.Elicitation
+	e := c.Elicitation
 	return e.Form != nil || e.URL == nil
+}
+
+// clientCaps is the calling client's capabilities: from the request's _meta
+// under the 2026-07-28 protocol, else from the session's initialize.
+func clientCaps[P sdk.Params](req *sdk.ServerRequest[P]) *sdk.ClientCapabilities {
+	if req == nil {
+		return nil
+	}
+	return req.ClientCapabilities()
 }
 
 // now applies an explicit now, then INTENTIONS_NOW, then the clock.

@@ -89,5 +89,5 @@ The spike showed Desktop's "App view tool list" lets the model reach a view's to
 ## Open Questions
 
 - **Remote connectors.** Does claude.ai or Desktop with a remote connector keep app-only tools from the model? If one is shown to, HTTP sessions from that host could be allowed, perhaps behind a flag.
-- **Does `ui/update-model-context` reach the model in Desktop?** It's advertised but untested. Task 5.2 checks it.
+- **Does `ui/update-model-context` reach the model in Desktop?** Still unsettled after task 5.2: in the check the model read the outcome with `intention_show` rather than relying on it, and it was not asked to answer without looking. The skill's fallback, `intention_show`, works either way.
 - **Grow into a termini manager?** If the view proves out, listing and retiring termini there is the "traditional app" path the person can also open outside a conversation.
