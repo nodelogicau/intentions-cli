@@ -19,7 +19,7 @@ MCP elicitation offers a channel that isn't the model. The server asks the perso
   - A call naming a `policy` is still refused.
   - When no author is configured, the call is refused: the call's own `source.author` is never used, because the model writes the call.
 - **Re-checking after the prompt.** The prompt is sent outside the write lock. After it, the server reloads the workspace and writes only if the terminus is still the same version, still tentative and not retired.
-- **`serve --mcp --no-elicit`** turns the behaviour off, restoring today's refusal for every client.
+- **`serve --mcp --no-ask`** turns the behaviour off, restoring today's refusal for every client.
 - **Descriptions and skill:** `intention_firm`'s description and the skill say that the person can firm a terminus in the client when it can ask them, and in the CLI otherwise. The finding messages are shared with the CLI and stay as they are.
 - **Unchanged:**
   - the format (`intentions/0.1`, `intentions/0.2`);
@@ -45,8 +45,8 @@ None.
 
 - **Code:**
   - `internal/mcp/tools_intention.go` (`intentionFirm`): the capability check, the prompt, re-validation, and the write;
-  - `internal/mcp/server.go`: the server's author without the call's, and the `NoElicit` option;
-  - `internal/cli/cmd_serve.go`: the `--no-elicit` flag.
+  - `internal/mcp/server.go`: the server's author without the call's, and the `NoAsk` option;
+  - `internal/cli/cmd_serve.go`: the `--no-ask` flag.
 - **Model:** `model.CheckFirm` is unchanged. The elicited write is an act with no harness, so the existing rule admits it. `validate` sees a firm terminus with an author and no harness, which it already accepts.
 - **Dependencies:** `go-sdk` v1.7.0 already provides input requests (multi round-trip requests, SEP-2322), `elicitation/create` for older clients, and the client capability. No new dependency.
 - **Clients:** whether Claude Desktop and claude.ai send the capability and show the form needs checking. Where they don't, behaviour is unchanged.

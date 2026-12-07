@@ -321,7 +321,7 @@ yet declare elicitation; see the [README](../README.md#firming-a-terminus-from-a
 for the list.
 
 The guarantee is only as strong as the client: one that answered forms itself
-would defeat it. Start the server with `--no-elicit` to turn this off and keep
+would defeat it. Start the server with `--no-ask` to turn this off and keep
 firming termini to the CLI, for example on a hosted server shared by
 automated clients.
 

@@ -23,11 +23,11 @@ import (
 const EnvHTTPToken = "INTENTIONS_HTTP_TOKEN"
 
 func (a *app) serveCmd() *cobra.Command {
-	var useMCP, useAPI, noElicit bool
+	var useMCP, useAPI, noAsk bool
 	var httpAddr, tokenFile string
 	var author, harness, model string
 	cmd := &cobra.Command{
-		Use:   "serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>] [--no-elicit]",
+		Use:   "serve [--mcp] [--api] [--workspace <dir>] [--author] [--harness] [--model] [--http <addr>] [--http-token-file <path>] [--no-ask]",
 		Short: "Serve this workspace to an MCP client over stdio or HTTP, and read-only REST views",
 		Long: `Runs a Model Context Protocol server bound to one workspace, resolved as every
 verb does (--workspace, $INTENTIONS_WORKSPACE, then intentions.yaml or a
@@ -66,7 +66,7 @@ A terminus is the person's word, and no call from a client firms it. When a
 client declares the MCP elicitation capability, intention_firm on a tentative
 terminus asks the person directly, in the client's own form, and writes the
 firm as the person's act, attributed to the server's author (--author,
-$INTENTIONS_AUTHOR, then intentions.yaml), never the call's. --no-elicit turns
+$INTENTIONS_AUTHOR, then intentions.yaml), never the call's. --no-ask turns
 this off, so a terminus is firmed only in the CLI.`,
 		Args: cobra.NoArgs,
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
@@ -98,7 +98,7 @@ this off, so a terminus is firmed only in the CLI.`,
 			if err != nil {
 				return err
 			}
-			srv := imcp.New(imcp.Options{Workspace: ws, Version: version, Author: author, Harness: harness, Model: model, Remote: useHTTP, NoElicit: noElicit})
+			srv := imcp.New(imcp.Options{Workspace: ws, Version: version, Author: author, Harness: harness, Model: model, Remote: useHTTP, NoAsk: noAsk})
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			if !useHTTP {
@@ -138,7 +138,7 @@ this off, so a terminus is firmed only in the CLI.`,
 	cmd.Flags().StringVar(&author, "author", "", "default source.author (else $INTENTIONS_AUTHOR, then intentions.yaml)")
 	cmd.Flags().StringVar(&harness, "harness", "", "default source.harness (else $INTENTIONS_HARNESS, intentions.yaml, then the client's name)")
 	cmd.Flags().StringVar(&model, "model", "", "default source.model")
-	cmd.Flags().BoolVar(&noElicit, "no-elicit", false, "never ask the person through the client to firm a terminus; firm termini only in the CLI")
+	cmd.Flags().BoolVar(&noAsk, "no-ask", false, "never ask the person through the client to firm a terminus; firm termini only in the CLI")
 	return cmd
 }
 

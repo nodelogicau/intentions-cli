@@ -28,7 +28,7 @@ All notable changes to `intentions` are recorded here. The format follows
   - **Both protocol generations.** On `2026-07-28` and later the question is an
     input request (multi round-trip requests); older clients get
     `elicitation/create` during the call.
-  - **`serve --mcp --no-elicit`** turns it off. A client without the
+  - **`serve --mcp --no-ask`** turns it off. A client without the
     capability gets the usual refusal, now saying it cannot ask the person and
     naming the CLI command. The format is unchanged.
   - **Clients checked:** Claude Code 2.1.337 shows the form. Claude Desktop

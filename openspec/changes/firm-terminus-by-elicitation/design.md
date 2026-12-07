@@ -59,9 +59,11 @@ The message is built from the file: "Firm the terminus "<title>" for <subject>? 
 
 The schema is one required boolean, `firm`. A client that accepts with `firm: false` (some render a checkbox) counts as not confirmed.
 
-### 6. On unless `--no-elicit`
+### 6. On unless `--no-ask`
 
-The behaviour applies whenever the client declares the capability. A person who wants the CLI-only rule back, for example for a hosted server shared by automated clients, starts the server with `--no-elicit`.
+The behaviour applies whenever the client declares the capability. A person who wants the CLI-only rule back, for example for a hosted server shared by automated clients, starts the server with `--no-ask`.
+
+The flag is named for what it stops, the server asking the person through the client, not for the mechanism. Any later channel for asking, such as an MCP App view, falls under the same flag.
 
 *Alternative:* make it opt-in. This is rejected because the person who needs it most is the Desktop user, who configures nothing beyond the bundle. A server-side opt-in would leave them where they are.
 
@@ -73,7 +75,7 @@ The server reads `req.Session.InitializeParams().Capabilities.Elicitation`. If i
 
 - **A client that answers elicitations itself.** A client could auto-accept, or route the form to the model. The guarantee is only as strong as the client. Mitigations:
   - the capability is declared by the client, which takes on the protocol's contract to show the form to its user;
-  - `--no-elicit` exists;
+  - `--no-ask` exists;
   - the README names the clients that have been checked.
 - **Client support is unverified.** Claude Code supports elicitation; Claude Desktop and claude.ai need checking (task 5.1). Where a client doesn't declare it, nothing changes.
 - **Remote sessions.** Over HTTP, the person answering is whoever is at the connected client, admitted by the bearer token. That is the person's grant, as for every other write. *A remote session is never the person* stays true for every call except this confirmed act.

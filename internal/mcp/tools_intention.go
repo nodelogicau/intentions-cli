@@ -480,7 +480,7 @@ func (s *Server) intentionFirm(ctx context.Context, req *sdk.CallToolRequest, in
 		return errResult(apperr.Refused("%s is already firm", before.ID)), nil, nil
 	}
 	src := s.source(req, in.Source)
-	if before.IsTerminus() && in.Policy == "" && src.Harness != "" && !s.opts.NoElicit {
+	if before.IsTerminus() && in.Policy == "" && src.Harness != "" && !s.opts.NoAsk {
 		return s.askToFirm(g, req, before, src), nil, nil
 	}
 	fu, err := model.CheckFirm(g, before, src, in.Policy)
@@ -530,7 +530,7 @@ func (s *Server) askToFirm(g *store.Graph, req *sdk.CallToolRequest, t *model.In
 // only a terminus still as the person was shown it.
 func (s *Server) firmConfirmed(req *sdk.CallToolRequest, in firmIn) (*sdk.CallToolResult, any) {
 	st, ok := s.openState(req.Params.RequestState)
-	if !ok || st.ID != in.ID || s.opts.NoElicit {
+	if !ok || st.ID != in.ID || s.opts.NoAsk {
 		return errResult(apperr.Refused("the confirmation for %s was not one this server asked for; nothing was written", in.ID)), nil
 	}
 	er, _ := req.Params.InputResponses[firmInput].(*sdk.ElicitResult)

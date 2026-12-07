@@ -39,9 +39,9 @@ type Options struct {
 	// handshake names no client then defaults source.harness to
 	// RemoteHarness rather than leaving it unset.
 	Remote bool
-	// NoElicit turns off firming a terminus by asking the person through the
+	// NoAsk turns off firming a terminus by asking the person through the
 	// client (elicitation), restoring the CLI-only rule for every client.
-	NoElicit bool
+	NoAsk bool
 }
 
 // Server wraps an SDK server bound to a workspace.

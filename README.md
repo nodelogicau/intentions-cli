@@ -150,7 +150,7 @@ intentions intention add --title "Read the board pack" --json
 | `index [--check]` | Rebuild `index.yaml`, or verify it and exit 4 on drift |
 | `migrate [--check]` | Move a `intentions/0.1` workspace to `intentions/0.2`: the person's act, refused while any intention is unserved; `--check` reports and writes nothing |
 | `skill show\|install` | Print or install the embedded agent skill for a harness; `install --check` for CI |
-| `serve [--mcp] [--api] [--workspace D] [--http ADDR [--http-token-file F]] [--no-elicit]` | Serve the workspace to an MCP client over stdio, or over Streamable HTTP with a bearer token (see [docs/mcp.md](docs/mcp.md#over-http)); with `--api`, also read-only REST views under `/api/v1/` for clients that need no model (see [docs/rest.md](docs/rest.md)). A client that can ask the person lets them firm a terminus in its own form; `--no-elicit` turns that off (see [Firming a terminus from a client](#firming-a-terminus-from-a-client)) |
+| `serve [--mcp] [--api] [--workspace D] [--http ADDR [--http-token-file F]] [--no-ask]` | Serve the workspace to an MCP client over stdio, or over Streamable HTTP with a bearer token (see [docs/mcp.md](docs/mcp.md#over-http)); with `--api`, also read-only REST views under `/api/v1/` for clients that need no model (see [docs/rest.md](docs/rest.md)). A client that can ask the person lets them firm a terminus in its own form; `--no-ask` turns that off (see [Firming a terminus from a client](#firming-a-terminus-from-a-client)) |
 | `version` | Binary version, the format version it writes (`intentions/0.2`) and the ones it reads |
 
 ### Windows
@@ -406,7 +406,7 @@ client's own form, built by the server from the file. If they confirm, it is
 firmed as their act: `source.author` from the server's configuration, no
 harness, exactly as `intentions intention firm` writes it. Otherwise nothing
 is written. A client that cannot ask gets the refusal naming the CLI command.
-`serve --mcp --no-elicit` turns this off. See
+`serve --mcp --no-ask` turns this off. See
 [docs/mcp.md](docs/mcp.md#firming-a-terminus).
 
 Clients checked (December 2026):

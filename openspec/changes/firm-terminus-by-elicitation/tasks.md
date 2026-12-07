@@ -1,6 +1,6 @@
 ## 1. Server plumbing
 
-- [x] 1.1 Add `NoElicit` to the MCP server options and `--no-elicit` to `serve --mcp`. Update the flag help and the README `serve` section.
+- [x] 1.1 Add `NoAsk` to the MCP server options and `--no-ask` to `serve --mcp`. Update the flag help and the README `serve` section.
 - [x] 1.2 Add a helper that resolves the person's author from the server's configuration only: `opts.Author`, then `INTENTIONS_AUTHOR`, then `intentions.yaml` `defaults.source.author`, with placeholders counting as none. Never use the call's `source`.
 - [x] 1.3 Add a helper that reports whether the request's session declared `capabilities.elicitation`.
 
@@ -14,7 +14,7 @@
 - [x] 2.2 Refusals:
   - declined, cancelled, `firm` not `true`, or an error: `refused`, "the person did not confirm";
   - changed while asked: `refused`;
-  - a client without the capability, or `--no-elicit`: today's refusal, plus the "this client cannot ask you directly" sentence when the capability is missing.
+  - a client without the capability, or `--no-ask`: today's refusal, plus the "this client cannot ask you directly" sentence when the capability is missing.
 - [x] 2.3 Update `intention_firm`'s tool description: a terminus is firmed only by the person, in the client when it can ask them (the call triggers the question), otherwise in the CLI; call it only when the person has asked to firm it, never because they sound sure.
 
 ## 3. Tests
@@ -23,7 +23,7 @@
   - confirm, then validate clean;
   - decline, cancel, and `firm: false`;
   - no capability;
-  - `--no-elicit`;
+  - `--no-ask`;
   - the call's author ignored and no server author;
   - a policy named;
   - the message comes from the file and not from the call;
@@ -34,7 +34,7 @@
 ## 4. Skill and docs
 
 - [x] 4.1 Update the skill: where it tells the agent to give the person the firm command, add that over MCP with a client that can ask, calling `intention_firm` puts the question to the person. Regenerate the installed copy from a HEAD build and run `skill install --check`.
-- [x] 4.2 Update the README (MCP section: firming a terminus, `--no-elicit`, the clients checked), the MCP docs, and the CHANGELOG Unreleased entry.
+- [x] 4.2 Update the README (MCP section: firming a terminus, `--no-ask`, the clients checked), the MCP docs, and the CHANGELOG Unreleased entry.
 
 ## 5. Verify
 

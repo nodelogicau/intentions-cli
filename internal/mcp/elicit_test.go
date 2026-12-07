@@ -176,14 +176,14 @@ func TestClientThatCannotAsk(t *testing.T) {
 	h.unchanged(id, before)
 }
 
-func TestNoElicit(t *testing.T) {
+func TestNoAsk(t *testing.T) {
 	a := answering("accept", map[string]any{"firm": true})
-	h := elicitHarness(t, Options{NoElicit: true}, a, ada)
+	h := elicitHarness(t, Options{NoAsk: true}, a, ada)
 	id := draftTerminus(h)
 	before := h.file("intentions/" + id + ".yaml")
 	msg := h.fail("intention_firm", map[string]any{"id": id}, "refused")
 	if a.count() != 0 {
-		t.Error("asked with --no-elicit")
+		t.Error("asked with --no-ask")
 	}
 	if !strings.Contains(msg, "person's word") || strings.Contains(msg, "cannot ask") {
 		t.Errorf("want today's refusal: %s", msg)

@@ -11,7 +11,7 @@ A client identifying itself in `initialize` is a harness unless the call names a
 
 **Firming a terminus by elicitation.** The server SHALL ask the person to confirm only when all of the following hold:
 - the session's client declared the `elicitation` capability in `initialize`;
-- the server was not started with `--no-elicit`;
+- the server was not started with `--no-ask`;
 - the terminus exists, is tentative and is not retired;
 - the call names no `policy`.
 
@@ -83,7 +83,7 @@ When elicitation does not apply, every refusal SHALL be as before. A refusal for
 - **THEN** the message states those terms
 
 #### Scenario: Elicitation turned off
-- **WHEN** the server runs with `--no-elicit` and a client declaring `elicitation` calls `intention_firm{id: <terminus id>}`
+- **WHEN** the server runs with `--no-ask` and a client declaring `elicitation` calls `intention_firm{id: <terminus id>}`
 - **THEN** no elicitation is sent, and the result is today's refusal
 
 #### Scenario: The message comes from the file
