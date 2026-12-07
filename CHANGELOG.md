@@ -5,6 +5,17 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-08
+
+A person can firm a terminus without leaving their MCP client: in the
+client's own form where it can ask them by elicitation
+([#25](https://github.com/nodelogicau/intentions-cli/pull/25)), and in a view
+in the conversation in Claude Desktop
+([#26](https://github.com/nodelogicau/intentions-cli/pull/26)). Either way
+only the person's answer firms it, and the record is the CLI's. The workspace
+format is unchanged, so binaries that share a workspace need not be upgraded
+together.
+
 ### Added
 
 - **A person can firm a terminus from an MCP client that can ask them.** When
@@ -32,8 +43,8 @@ All notable changes to `intentions` are recorded here. The format follows
     capability gets the usual refusal, now saying it cannot ask the person and
     naming the CLI command. The format is unchanged.
   - **Clients checked:** Claude Code 2.1.337 shows the form. Claude Desktop
-    (local agent mode) declares no elicitation yet, so its users still firm
-    termini in the CLI. claude.ai over HTTP is unchecked.
+    (local agent mode) declares no elicitation; its users firm termini in a
+    view instead (below). claude.ai over HTTP is unchecked.
 - **Claude Desktop users can firm a terminus in a view.** Desktop declares no
   elicitation, but it does declare MCP Apps. For such a client over stdio,
   `intention_firm`'s refusal now names `terminus_ask{id}`, which shows the
@@ -839,7 +850,8 @@ versioning, the temporal engine, intention and availability verbs, `validate`,
 `index`, `show`, `bounds`. Stops before resolution, consistency, commitments
 and calendar import. Raised the thirteen SPEC-FEEDBACK items.
 
-[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.16.0...v0.17.0
