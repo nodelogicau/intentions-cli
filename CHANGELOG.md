@@ -5,6 +5,12 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- MCP Go SDK v1.7.0 → v1.9.1. No change to tools or results.
+  - **`serve --http`:** this stateful server doesn't serve protocol `2026-07-28`. A client that asks for it now gets a JSON-RPC `-32022` error listing the versions the server does support, so it can retry with one. Previously it got a plain-text 400.
+  - **Hardening:** caps on JSON nesting, stdio frames and HTTP bodies; fixes for session leaks and deadlocks; idle-stream keep-alive for proxies.
+
 ## [0.20.0] - 2026-12-08
 
 A person can firm a terminus without leaving their MCP client: in the
