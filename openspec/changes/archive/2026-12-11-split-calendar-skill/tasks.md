@@ -93,4 +93,6 @@
   - calendar: Skill `intentions-calendar` then Skill `intentions`, then the full loop reads plus `commitment list` and `list --external <uid> --retired`, then `commitment import`. It accepted nothing, asked about `calendar.addresses`, and described the person's real availability and placed review correctly. Pass.
   - hold: Skill `intentions-calendar` then Skill `intentions`, then the loop reads and `list --external <uid>`, then `intention edit <id> --external icalendar:<uid>`; `validate` clean. Pass.
 - [x] 7.3 Run `go test ./...`, `golangci-lint run ./...`, `gofmt -l .` and `openspec validate split-calendar-skill`.
-- [ ] 7.4 After release, re-run `intentions skill install` wherever the skill is installed (this repo is covered by 5.3).
+- [x] 7.4 After release, re-run `intentions skill install` wherever the skill is installed (this repo is covered by 5.3).
+
+  Done 2026-12-11 after v0.21.0: Homebrew cask upgraded to 0.21.0, and `skill install --user` updated `~/.claude/skills/intentions` and created `~/.claude/skills/intentions-calendar`. `--check` is ok there and in this repo.
