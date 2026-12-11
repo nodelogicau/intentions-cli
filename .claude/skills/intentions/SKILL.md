@@ -125,15 +125,8 @@ modifiers inside double quotes, so `"$id:in-order-to"` silently corrupts the id.
 | Generate instances | `intentions generate --horizon <P…> [--recurring <id>] --json` → `{created, skipped}`; idempotent. Only when the person asks to plan a named period, and narrow it to that period |
 | Rank placements | `intentions resolve <id> [--limit N] --json` → `{candidates: [{rank, start, end, displaces, supply}], candidates_considered, reason}`; writes nothing but instances |
 | Record the choice | `intentions select <id> --candidate N --json` → `{resolution, intention, commitment?, flags}`; `--replace` to move a placed one |
-| Record a calendar hold | `intentions intention edit <id> --external <icalendar\|jscalendar>:<uid> --json` after writing the busy event; a placed intention with no parties only; no policy, version unchanged. `--clear-external` drops the link |
-| Is this event my hold? | `intentions intention list --external <uid> [--external-system <s>] --json`, retired holders included; import nothing that matches |
 | Select under a policy | `intentions select <id> --policy <terminus id> --json` — harness only, top rank-1 candidate only; refused otherwise |
 | What awaits placement | `intentions unresolved [--subject <uri>] --json` → `{entries: [{id, title, status, reason?, blocked_on?, candidates, best_rank?, deadline?}], count, counts}`; `ready` means candidates exist, `blocked` names the target to place first, `incomplete` needs an edit |
-| Answer a commitment | `intentions commitment accept\|decline <id> [--party <uri>] --json` — only when the person has said so; no policy authorises it |
-| Cancel a commitment | `intentions commitment cancel <id> [--reason "<why>"] --json` → the intention it was for loses its placement and may be resolved again |
-| What is outstanding | `intentions commitment list [--party <uri>] [--status tentative] --json` |
-| Import a calendar event | `intentions commitment import --event - --json` with one parsed occurrence as JSON on stdin → `{outcome, object?, flags, findings?, zone_dropped?}`; one call per occurrence |
-| An event is an intention's occasion | `intentions commitment adopt <cmt_id> <int_id> [--replace] --json` — the person's selection, on their word only |
 | What clashes | `intentions check [<id>]... --json` → `{flags: [{kind, subject, counterpart, counterpart_version, detail}]}`; seven kinds, never decisions |
 | Proceed anyway | `intentions acknowledge <id> --kind <kind> --counterpart <id> --reason "<why>" --json` — only on the person's word; lapses when the counterpart changes |
 | Health check | `intentions validate --json`; `intentions index --check --json` |
@@ -321,30 +314,6 @@ finding under `findings` in its result. The next revision refuses both.
   that is the moment to ask whether the habit still holds. When it has
   lapsed and the person wants the plan back, run `--clear-habit`. Habit needs
   an `intentions/0.2` workspace; under 0.1 it is refused, naming `migrate`.
-- **A calendar hold is a mirror of a placement, and the link is how you find
-  it again.** When you can write to the person's calendar and a placed
-  intention has no parties, you may write one busy event for it, then record
-  it with `intention edit <id> --external <system>:<uid>`. With parties the
-  event belongs on the commitment, never the intention. The event carries
-  only the placement's start and duration (all-day form for an all-day
-  placement), `placement.location` when it is a URI, the title, `TRANSP:OPAQUE`
-  (`freeBusyStatus: busy`), and `STATUS:TENTATIVE` or `CONFIRMED` from
-  stability: no description, no serves, no parties. A start ending in a zone,
-  like `2026-09-15T09:00:00+10:00[Australia/Melbourne]`, is written in that
-  zone: `DTSTART;TZID=Australia/Melbourne:20260915T090000` with the zone's
-  `VTIMEZONE`, or JSCalendar `start` as local time with `timeZone`. A start
-  with no zone is written at its fixed offset, as UTC if the calendar needs it. Before importing any
-  event, run `intention list --external <uid>`; a match is your own hold, so
-  import nothing for it. After `select --replace`, move the same event rather
-  than writing a second. After a retirement as `abandoned` or `superseded`,
-  delete the event from the calendar (the link stays, and the workspace needs
-  no write); after `fulfilled`, leave it. If the event is gone or moved in the
-  calendar, the placement is the truth: rewrite it from the placement, or
-  write a new one and replace the link. A `hold_imported` warning means an
-  unretired commitment carries the same link: usually your own hold,
-  imported before it was recognised, so `commitment cancel` it; if it is
-  someone else's event that shares the UID, `--clear-external` on the
-  intention and write a fresh hold. When you can't tell which, ask the person.
 - **No supply is an answer, not an obstacle.** When `resolve` reports no
   candidates, read the reason and tell the person: the window has passed, it
   lies beyond the horizon, a target it waits on is unplaced, or they have
@@ -389,76 +358,22 @@ finding under `findings` in its result. The next revision refuses both.
 - **Scope is only ever widened.** Default `personal`; `organisation` when the
   person says others may plan against it; never `public` unless told.
 
-## Rules for commitments
+## Commitments and the calendar
 
 A commitment is the interpersonal object: `select` writes one whenever the
 intention has parties, with everyone at `tentative`. The other kind comes from
 the person's calendar by import.
 
-- **Import through the verb, never by writing a file.** Parse the event
-  yourself and pass each occurrence to `commitment import --event -` as
-  `{system, uid, start, duration, recurrence_id?, title?, location?,
-  transparent?, organizer?, attendees?}`. Each organizer or attendee is
-  `{address, status?, non_participant?}`: the address is the calendar address
-  (JSCalendar `sendTo`, `imip` first), the status is `PARTSTAT` or
-  `participationStatus` as written, and `non_participant` marks
-  `ROLE=NON-PARTICIPANT` or `roles` holding only `informational`. JSCalendar
-  participants all go in `attendees`. Give `recurrence_id` (the original
-  start) for every occurrence of a recurring event, so a moved one is found.
-  Pass a `location` only when it is a URI, `transparent: true` for
-  `TRANSP:TRANSPARENT` or `freeBusyStatus: free`, and a calendar day as
-  `start` for an all-day event. Give `time_zone` with the zone the start
-  names (`DTSTART;TZID=`, JSCalendar `timeZone`), and pass `start` with the
-  offset it had at that instant; the CLI keeps a known IANA name as the
-  start's zone and reports anything else (such as a Windows zone name) as
-  `zone_dropped`. Don't translate or guess a zone. The CLI maps the parties,
-  so every harness writes the same commitment.
-- **Read the outcome.** `created` and `updated` wrote a commitment (a
-  re-import keeps the intention it was adopted for). `unchanged` wrote
-  nothing. `recognised` means the event is your own hold: nothing to do.
-  `retired` means the person cancelled it, and it stays cancelled; don't
-  bring it back another way.
-- **Calendar addresses find the person.** `calendar_addresses_missing` means
-  the import can only recognise the person by their subject URI, so their own
-  attendee entry shows up as a stranger. Ask for their calendar addresses and
-  put them under `calendar.addresses` in `intentions.yaml`.
-- **An event directed at no one may be an intention's occasion.**
-  `directed_at_no_one` marks an import whose only party is the person: a
-  ticket, a booking, a block they made. When it is the occasion of something
-  they intend (the concert they meant to see), offer `commitment adopt
-  <cmt> <int>`. Adopting is the person's selection: the intention takes the
-  event's placement and the two count as one occupation. Do it only when
-  they say so. The intention must have no parties and no hold link. If the
-  event later moves, `adopted_moved` appears; adopt again to follow it.
-- **A zone warning means the clock changed under a placement.**
-  `zone_offset_mismatch` says a start's written offset is no longer its
-  zone's offset at that instant, usually because the zone's rules changed.
-  The instant stands as written. Tell the person the local time has shifted,
-  and on their word re-place it with `select <int> --replace` (for an import,
-  re-import the event). `zone_unknown` means this binary doesn't know the
-  zone; the instant still holds.
+- **A party's status is theirs.** Accept, decline or cancel a commitment only
+  when the person has told you to. No policy authorises it, no flag implies
+  it, and a person sounding keen is not an acceptance. If you have not been
+  told, ask; do not answer for them.
 
-- **A party's status is theirs.** `accept` and `decline` record what the person
-  told you and nothing else. No policy authorises them, no flag implies them,
-  and a person sounding keen is not an acceptance. If you have not been told,
-  ask; do not answer for them.
-- **You answer for one party.** `--party` defaults to the workspace's subject,
-  the person you work for. Answering for anyone else is an iTIP reply, which
-  arrives by import, not by this verb.
-- **Cancel frees the intention.** `commitment cancel` retires the commitment as
-  `cancelled`, the only kind it admits, and clears the placement of the
-  intention it was for. That intention keeps its window and returns to
-  `unresolved`, so offer to resolve it again.
-- **Declining frees the decliner, and only them.** A party who has declined is
-  no longer occupied by the commitment; every other party still is, and their
-  commitment still stands. Declining is not cancelling: the commitment remains
-  until someone cancels it.
-- **A decline against a standing plan is flagged.** When the intention a
-  commitment fulfils is still placed, any decline raises `party-declined` on
-  both objects. The subject's own decline frees nothing, because their
-  placement still occupies the hour. Put the choice to the person: cancel,
-  re-resolve with `select --replace`, or acknowledge and go ahead without the
-  party who declined.
+Importing calendar events, writing calendar holds, adopting an event as an
+intention's occasion, and answering, cancelling or listing commitments are
+taught by the `intentions-calendar` skill. Read it before you do any of these.
+Where this text reaches you as one document (AGENTS.md, MCP instructions), it
+follows below.
 
 ## Retirement
 

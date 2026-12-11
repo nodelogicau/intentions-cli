@@ -1,24 +1,77 @@
-// Package intentionsskill embeds the agent-facing skill so the binary can
-// show and install it for several harnesses. The file next to this package is
-// the canonical copy; every variant shares its body and differs only in the
-// wrapper (SKILL.md frontmatter, Cursor .mdc frontmatter, or an AGENTS.md
-// section). The binary stamps its own version into each at render time.
-package intentionsskill
+// Package skills embeds the agent-facing skill set so the binary can show and
+// install it for several harnesses. Each skills/<name>/SKILL.md is the
+// canonical copy of one skill; every variant shares its body and differs only
+// in the wrapper (SKILL.md frontmatter, Cursor .mdc frontmatter, or an
+// AGENTS.md section). The binary stamps its own version into each at render
+// time.
+package skills
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"errors"
 	"regexp"
 	"strings"
 )
 
-//go:embed SKILL.md
-var raw []byte
+//go:embed intentions/SKILL.md intentions-calendar/SKILL.md
+var files embed.FS
+
+// CoreName is the skill shown and installed when none is named.
+const CoreName = "intentions"
+
+// order is the set, core first. A new skill joins by adding its directory to
+// the embed line above and its name here.
+var order = []string{CoreName, "intentions-calendar"}
+
+// sectionTitles head each skill inside the AGENTS.md section; the first is
+// the section's own heading.
+var sectionTitles = map[string]string{
+	CoreName:              "## intentions — planning with intentions",
+	"intentions-calendar": "### intentions-calendar — commitments and the calendar",
+}
+
+// Skill is one embedded skill.
+type Skill struct {
+	Name string
+	raw  []byte
+}
+
+var set = func() []*Skill {
+	out := make([]*Skill, len(order))
+	for i, n := range order {
+		data, err := files.ReadFile(n + "/SKILL.md")
+		if err != nil {
+			panic(err)
+		}
+		out[i] = &Skill{Name: n, raw: data}
+	}
+	return out
+}()
+
+// Set returns every embedded skill, core first.
+func Set() []*Skill { return set }
+
+// Names returns the set's names in order.
+func Names() []string { return append([]string(nil), order...) }
+
+// ByName returns the named skill.
+func ByName(name string) (*Skill, bool) {
+	for _, s := range set {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return nil, false
+}
+
+// Core returns the intentions skill.
+func Core() *Skill { return set[0] }
 
 var (
 	versionLine = regexp.MustCompile(`(?m)^(\s+version: ).*$`)
 	descLine    = regexp.MustCompile(`(?m)^description: (.*)$`)
+	nameLine    = regexp.MustCompile(`(?m)^name: (.*)$`)
 	// markerLine matches the single-line ownership marker of SKILL.md and
 	// .mdc variants, whatever preset hint it carries.
 	markerLine = regexp.MustCompile(`(?m)^<!-- installed by intentions [^;\n]*; regenerate with: intentions skill install[^>\n]*-->\n?`)
@@ -33,7 +86,7 @@ var ErrBrokenSection = errors.New("AGENTS.md has an intentions start marker but 
 
 // Raw returns the embedded skill as committed, with line endings normalised
 // to LF (a Windows checkout with autocrlf would otherwise embed CRLF).
-func Raw() []byte { return normalise(raw) }
+func (s *Skill) Raw() []byte { return normalise(s.raw) }
 
 func normalise(data []byte) []byte {
 	return bytes.ReplaceAll(append([]byte(nil), data...), []byte("\r\n"), []byte("\n"))
@@ -64,21 +117,26 @@ func SectionStart(version string) string {
 const SectionEnd = "<!-- intentions:skill:end -->"
 
 // Body returns the skill without its frontmatter or any marker.
-func Body() []byte {
-	_, body, ok := splitFrontmatter(markerLine.ReplaceAll(Raw(), nil))
+func (s *Skill) Body() []byte {
+	_, body, ok := splitFrontmatter(markerLine.ReplaceAll(s.Raw(), nil))
 	if !ok {
-		return Raw()
+		return s.Raw()
 	}
 	return body
 }
 
 // Description returns the frontmatter description, verbatim.
-func Description() string {
-	head, _, ok := splitFrontmatter(Raw())
+func (s *Skill) Description() string { return frontmatterField(s.Raw(), descLine) }
+
+// FrontmatterName returns the frontmatter name, verbatim.
+func (s *Skill) FrontmatterName() string { return frontmatterField(s.Raw(), nameLine) }
+
+func frontmatterField(data []byte, re *regexp.Regexp) string {
+	head, _, ok := splitFrontmatter(data)
 	if !ok {
 		return ""
 	}
-	m := descLine.FindSubmatch(head)
+	m := re.FindSubmatch(head)
 	if m == nil {
 		return ""
 	}
@@ -87,9 +145,9 @@ func Description() string {
 
 // Render returns the SKILL.md variant: metadata.version stamped and the
 // marker inserted immediately after the frontmatter's closing ---.
-func Render(version string) []byte {
+func (s *Skill) Render(version string) []byte {
 	v := NormaliseVersion(version)
-	out := markerLine.ReplaceAll(Raw(), nil)
+	out := markerLine.ReplaceAll(s.Raw(), nil)
 	head, body, ok := splitFrontmatter(out)
 	if !ok {
 		return out
@@ -105,23 +163,40 @@ func Render(version string) []byte {
 
 // RenderCursorRule returns the Cursor .mdc variant: description +
 // alwaysApply frontmatter, the marker (naming the preset), then the body.
-func RenderCursorRule(version string) []byte {
+func (s *Skill) RenderCursorRule(version string) []byte {
 	var b bytes.Buffer
-	b.WriteString("---\ndescription: " + quoteYAML(Description()) + "\nalwaysApply: false\n---\n")
+	b.WriteString("---\ndescription: " + quoteYAML(s.Description()) + "\nalwaysApply: false\n---\n")
 	b.WriteString(markerFor(version, " --harness cursor"))
 	b.WriteByte('\n')
-	b.Write(Body())
+	b.Write(s.Body())
 	return b.Bytes()
 }
 
 // RenderAgentsSection returns the region installed into AGENTS.md: start
-// marker, a heading, the body with every heading demoted one level, and the
-// end marker.
-func RenderAgentsSection(version string) []byte {
+// marker, then each skill of the set under its heading — the core's body
+// demoted one level, every later skill's two, so it nests beneath the core —
+// and the end marker. AGENTS.md has no progressive disclosure, so the whole
+// set travels in the one section.
+func RenderAgentsSection(version string) []byte { return renderAgentsSection(version, set) }
+
+func renderAgentsSection(version string, skills []*Skill) []byte {
 	var b bytes.Buffer
 	b.WriteString(SectionStart(version))
-	b.WriteString("\n## intentions — planning with intentions\n\n")
-	b.Write(demoteHeadings(Body()))
+	b.WriteByte('\n')
+	for i, s := range skills {
+		if i > 0 {
+			if !bytes.HasSuffix(b.Bytes(), []byte("\n")) {
+				b.WriteByte('\n')
+			}
+			b.WriteByte('\n')
+		}
+		b.WriteString(sectionTitles[s.Name] + "\n\n")
+		levels := 1
+		if i > 0 {
+			levels = 2
+		}
+		b.Write(demoteHeadings(s.Body(), levels))
+	}
 	if !bytes.HasSuffix(b.Bytes(), []byte("\n")) {
 		b.WriteByte('\n')
 	}
@@ -129,10 +204,11 @@ func RenderAgentsSection(version string) []byte {
 	return b.Bytes()
 }
 
-// demoteHeadings adds one level to every Markdown heading outside fenced code.
-func demoteHeadings(body []byte) []byte {
+// demoteHeadings adds levels to every Markdown heading outside fenced code.
+func demoteHeadings(body []byte, levels int) []byte {
 	lines := strings.Split(string(body), "\n")
 	inFence := false
+	prefix := strings.Repeat("#", levels)
 	for i, l := range lines {
 		trimmed := strings.TrimLeft(l, " ")
 		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
@@ -140,7 +216,7 @@ func demoteHeadings(body []byte) []byte {
 			continue
 		}
 		if !inFence && headingLine.MatchString(l) {
-			lines[i] = "#" + l
+			lines[i] = prefix + l
 		}
 	}
 	return []byte(strings.Join(lines, "\n"))

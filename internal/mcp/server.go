@@ -26,7 +26,7 @@ import (
 	"github.com/nodelogicau/intentions-cli/internal/resolve"
 	"github.com/nodelogicau/intentions-cli/internal/store"
 	"github.com/nodelogicau/intentions-cli/internal/temporal"
-	skill "github.com/nodelogicau/intentions-cli/skills/intentions"
+	skill "github.com/nodelogicau/intentions-cli/skills"
 )
 
 // Options configure a server.
@@ -114,7 +114,14 @@ func (s *Server) instructions() string {
 	}
 	b.WriteString(". Everything you write lands as YAML files there for a person to review, typically through a git pull request; nothing is committed for you.\n\n")
 	b.WriteString("Tool names are the Intentions Format's Reference Tool Set (README, Reference Tool Set), exposed here as listed: desire_*, intention_*, availability_*, commitment_*, generate, resolve, select, unresolved, check, acknowledge, bounds, validate, migrate, workspace_status. Every result equals the corresponding CLI verb's --json output. terminus_ask, which has no CLI verb, shows the person a view in which they can firm a terminus; where this client can show it, intention_firm's refusal names it.\n")
-	b.Write(skill.Body())
+	// Every skill of the set, core first: instructions have no progressive
+	// disclosure, so the calendar rules travel with the loop they extend.
+	for i, sk := range skill.Set() {
+		if i > 0 {
+			b.WriteString("\n") // each body ends with a newline; this leaves a blank line
+		}
+		b.Write(sk.Body())
+	}
 	if content, err := os.ReadFile(filepath.Join(s.ws.Root, store.ConventionsFile)); err == nil && len(strings.TrimSpace(string(content))) > 0 {
 		b.WriteString("\n\n## Workspace conventions (" + store.ConventionsFile + ")\n\n")
 		const maxConventions = 16 * 1024

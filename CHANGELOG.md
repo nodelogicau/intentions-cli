@@ -5,8 +5,40 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`skill show --skill <name>` and `skill install --skill <name>`** (repeatable
+  on install) select one skill of the set. `--dir` writes one skill: the core,
+  unless `--skill` names another.
+
 ### Changed
 
+- **The agent skill is now a set of two.** `intentions` keeps the loop, setup,
+  desires, intentions, termini, availability, resolution and selection.
+  The new `intentions-calendar` holds the calendar material: importing
+  events as commitments, reading import outcomes, calendar addresses, adopting
+  an event as an intention's occasion, zones across the calendar boundary,
+  calendar holds, and answering, cancelling and listing commitments. A harness
+  that loads skills by description now reads that text only when an event, a
+  hold or a commitment is in hand. The core keeps two rules even so: `select`
+  with parties writes a commitment with everyone `tentative`, and a commitment
+  is accepted, declined or cancelled only on the person's word. It also points
+  to `intentions-calendar`. No rule was reworded.
+  - `skill install` writes both skills for every preset: one directory per
+    skill for `claude`, `copilot` and `agents`, one `.mdc` per skill for
+    `cursor`, and both bodies in the one `AGENTS.md` section for `agents-md`.
+  - `--check` covers both skills, and the Copilot duplicate-location warning
+    names each skill.
+  - MCP `instructions` and the `intentions-discipline` prompt carry both
+    bodies, core first, so MCP clients get the same discipline as before.
+- **BREAKING (JSON):** a default `skill install --json` now produces two
+  targets, so `path`, `created` and the other per-target fields are no longer
+  repeated at the top level. Read them from `targets`, where each entry gains a
+  `skill` field. The top-level copy remains whenever exactly one target
+  results (one `--skill` for one preset, or `--dir`).
+- **Upgrading:** re-run `intentions skill install` with the same flags as
+  before. Until you do, `skill install --check` exits 4 with
+  `intentions-calendar` reported `missing`.
 - MCP Go SDK v1.7.0 → v1.9.1. No change to tools or results.
   - **`serve --http`:** this stateful server doesn't serve protocol `2026-07-28`. A client that asks for it now gets a JSON-RPC `-32022` error listing the versions the server does support, so it can retry with one. Previously it got a plain-text 400.
   - **Hardening:** caps on JSON nesting, stdio frames and HTTP bodies; fixes for session leaks and deadlocks; idle-stream keep-alive for proxies.
