@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/nodelogicau/intentions-cli/internal/apperr"
-	skill "github.com/nodelogicau/intentions-cli/skills/intentions"
+	skill "github.com/nodelogicau/intentions-cli/skills"
 )
 
 type targetKind int
@@ -23,7 +23,9 @@ const (
 	kindAgentsSection
 )
 
-// preset describes where and in what shape a harness reads the skill.
+// preset describes where and in what shape a harness reads the skills. In
+// project and user, "{skill}" stands for each skill's name; a preset without
+// it (agents-md) holds the whole set in one place.
 type preset struct {
 	name    string
 	project string // relative to cwd
@@ -33,16 +35,41 @@ type preset struct {
 }
 
 var presets = []preset{
-	{"claude", ".claude/skills/intentions/SKILL.md", ".claude/skills/intentions/SKILL.md", kindSkillFile, "Claude Code (also read by GitHub Copilot)"},
-	{"copilot", ".github/skills/intentions/SKILL.md", ".copilot/skills/intentions/SKILL.md", kindSkillFile, "GitHub Copilot"},
-	{"agents", ".agents/skills/intentions/SKILL.md", ".agents/skills/intentions/SKILL.md", kindSkillFile, "vendor-neutral Agent Skills location (read by Copilot)"},
-	{"cursor", ".cursor/rules/intentions.mdc", "", kindCursorRule, "Cursor project rule"},
+	{"claude", ".claude/skills/{skill}/SKILL.md", ".claude/skills/{skill}/SKILL.md", kindSkillFile, "Claude Code (also read by GitHub Copilot)"},
+	{"copilot", ".github/skills/{skill}/SKILL.md", ".copilot/skills/{skill}/SKILL.md", kindSkillFile, "GitHub Copilot"},
+	{"agents", ".agents/skills/{skill}/SKILL.md", ".agents/skills/{skill}/SKILL.md", kindSkillFile, "vendor-neutral Agent Skills location (read by Copilot)"},
+	{"cursor", ".cursor/rules/{skill}.mdc", "", kindCursorRule, "Cursor project rule"},
 	{"agents-md", "AGENTS.md", "", kindAgentsSection, "section in AGENTS.md (Codex, Jules, Gemini CLI, Cursor, Copilot, …)"},
 }
 
-// copilotLocations are the project paths GitHub Copilot loads skills from;
-// installing to more than one loads the skill twice.
-var copilotLocations = []string{".claude/skills/intentions/SKILL.md", ".github/skills/intentions/SKILL.md", ".agents/skills/intentions/SKILL.md"}
+func forSkill(tmpl, name string) string { return strings.ReplaceAll(tmpl, "{skill}", name) }
+
+// copilotLocations are the project paths GitHub Copilot loads a skill from;
+// installing one skill to more than one loads it twice.
+func copilotLocations(name string) []string {
+	return []string{forSkill(".claude/skills/{skill}/SKILL.md", name), forSkill(".github/skills/{skill}/SKILL.md", name), forSkill(".agents/skills/{skill}/SKILL.md", name)}
+}
+
+// skillsByName resolves --skill values (none = the whole set); an unknown
+// name is a usage error.
+func skillsByName(names []string) ([]*skill.Skill, error) {
+	if len(names) == 0 {
+		return skill.Set(), nil
+	}
+	var out []*skill.Skill
+	seen := map[string]bool{}
+	for _, n := range names {
+		sk, ok := skill.ByName(n)
+		if !ok {
+			return nil, usageErr("unknown --skill %q; one of %s", n, strings.Join(skill.Names(), "|"))
+		}
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, sk)
+		}
+	}
+	return out, nil
+}
 
 func presetByName(name string) (preset, bool) {
 	for _, p := range presets {
@@ -61,30 +88,38 @@ func presetNames() string {
 	return strings.Join(names, "|")
 }
 
-func renderFor(kind targetKind) []byte {
+func renderFor(kind targetKind, sk *skill.Skill) []byte {
 	switch kind {
 	case kindCursorRule:
-		return skill.RenderCursorRule(version)
+		return sk.RenderCursorRule(version)
 	case kindAgentsSection:
 		return skill.RenderAgentsSection(version)
 	}
-	return skill.Render(version)
+	return sk.Render(version)
 }
 
 func (a *app) skillCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "skill",
-		Short: "Show or install the agent-facing skill embedded in this binary",
-		Long: `The skill teaches an agent the verbs and the recall-before-assert discipline.
-It ships inside the binary, stamped with this version, so skill and verbs
+		Short: "Show or install the agent-facing skills embedded in this binary",
+		Long: `The skills teach an agent the verbs and the discipline of drafting a person's
+plans.
+They ship inside the binary, stamped with this version, so skills and verbs
 cannot drift. Neither subcommand needs a workspace.
 
-Harness presets (--harness):
-  claude     .claude/skills/intentions/SKILL.md   (default; Claude Code, also read by Copilot)
-  copilot    .github/skills/intentions/SKILL.md   (GitHub Copilot)
-  agents     .agents/skills/intentions/SKILL.md   (vendor-neutral; read by Copilot)
-  cursor     .cursor/rules/intentions.mdc         (Cursor rule)
-  agents-md  a bounded section in AGENTS.md        (Codex, Jules, Gemini CLI, Cursor, Copilot, …)
+Skills (--skill; install writes all of them unless narrowed):
+  intentions           the loop: desires, intentions, termini, availability,
+                       resolve and select
+  intentions-calendar  commitments: importing events, calendar holds,
+                       answering and cancelling
+
+Harness presets (--harness), for each skill <s>:
+  claude     .claude/skills/<s>/SKILL.md   (default; Claude Code, also read by Copilot)
+  copilot    .github/skills/<s>/SKILL.md   (GitHub Copilot)
+  agents     .agents/skills/<s>/SKILL.md   (vendor-neutral; read by Copilot)
+  cursor     .cursor/rules/<s>.mdc         (Cursor rule)
+  agents-md  one bounded section in AGENTS.md holding every skill
+             (Codex, Jules, Gemini CLI, Cursor, Copilot, …)
 
 GitHub Copilot reads all three skills directories — install to exactly one.`,
 	}
@@ -93,28 +128,44 @@ GitHub Copilot reads all three skills directories — install to exactly one.`,
 }
 
 func (a *app) skillShowCmd() *cobra.Command {
-	var harness string
+	var harness, name string
 	cmd := &cobra.Command{
-		Use:   "show [--harness <preset>]",
-		Short: "Print the skill to stdout (exactly what install would write)",
+		Use:   "show [--harness <preset>] [--skill <name>]",
+		Short: "Print a skill to stdout (exactly what install would write)",
 		Args:  cobra.NoArgs,
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
 			p, ok := presetByName(harness)
 			if !ok {
 				return usageErr("unknown --harness %q; one of %s", harness, presetNames())
 			}
-			content := renderFor(p.kind)
-			return a.emit(map[string]any{"version": skill.NormaliseVersion(version), "harness": p.name, "content": string(content)}, func(w io.Writer) {
+			out := map[string]any{"version": skill.NormaliseVersion(version), "harness": p.name}
+			sk := skill.Core()
+			switch {
+			case p.kind == kindAgentsSection && name != "":
+				return usageErr("--skill cannot be combined with --harness agents-md: the section always holds every skill")
+			case name != "":
+				if sk, ok = skill.ByName(name); !ok {
+					return usageErr("unknown --skill %q; one of %s", name, strings.Join(skill.Names(), "|"))
+				}
+				fallthrough
+			case p.kind != kindAgentsSection:
+				out["skill"] = sk.Name
+			}
+			content := renderFor(p.kind, sk)
+			out["content"] = string(content)
+			return a.emit(out, func(w io.Writer) {
 				_, _ = w.Write(content)
 			})
 		}),
 	}
 	cmd.Flags().StringVar(&harness, "harness", "claude", "preset to render: "+presetNames())
+	cmd.Flags().StringVar(&name, "skill", "", "skill to render: "+strings.Join(skill.Names(), "|")+" (default "+skill.CoreName+")")
 	return cmd
 }
 
 type target struct {
 	harness string
+	skill   *skill.Skill // nil for agents-md: the section holds the whole set
 	path    string
 	kind    targetKind
 	user    bool
@@ -123,11 +174,13 @@ type target struct {
 func (a *app) skillInstallCmd() *cobra.Command {
 	var user, force, check bool
 	var dir, file string
-	var harnesses []string
+	var harnesses, names []string
 	cmd := &cobra.Command{
-		Use:   "install [--harness <preset>]... [--user | --dir <path>] [--file <path>] [--force] [--check]",
-		Short: "Write the skill where a harness loads it (Claude Code project by default)",
-		Long: `Writes the skill for each selected preset (see 'intentions skill --help').
+		Use:   "install [--harness <preset>]... [--skill <name>]... [--user | --dir <path>] [--file <path>] [--force] [--check]",
+		Short: "Write the skills where a harness loads them (Claude Code project by default)",
+		Long: `Writes every skill (or those named by --skill) for each selected preset
+(see 'intentions skill --help'). --dir writes one skill, the core unless
+--skill names another, to <path>/SKILL.md.
 A file this tool did not write (no marker line) is never overwritten without
 --force. For agents-md only a marker-bounded section of the file is owned;
 everything else in AGENTS.md is left byte-for-byte as it was.
@@ -135,7 +188,7 @@ everything else in AGENTS.md is left byte-for-byte as it was.
 version — use it in CI.`,
 		Args: cobra.NoArgs,
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
-			targets, err := resolveTargets(harnesses, user, dir, file)
+			targets, err := resolveTargets(harnesses, names, user, dir, file)
 			if err != nil {
 				return err
 			}
@@ -145,6 +198,9 @@ version — use it in CI.`,
 			failed := false
 			for _, t := range targets {
 				res := map[string]any{"path": t.path, "harness": t.harness, "version": v}
+				if t.skill != nil {
+					res["skill"] = t.skill.Name
+				}
 				if check {
 					status, err := checkTarget(t)
 					if err != nil {
@@ -165,7 +221,7 @@ version — use it in CI.`,
 				results = append(results, res)
 			}
 			out := map[string]any{"targets": results, "version": v}
-			if len(results) == 1 { // backward-compatible single-target shape
+			if len(results) == 1 { // the single-target shape: --dir, or one skill for one preset
 				for k, val := range results[0] {
 					out[k] = val
 				}
@@ -178,15 +234,19 @@ version — use it in CI.`,
 			}
 			if err := a.emit(out, func(w io.Writer) {
 				for _, r := range results {
+					what := "skills"
+					if name, ok := r["skill"].(string); ok {
+						what = name + " skill"
+					}
 					switch {
 					case check:
 						fmt.Fprintf(w, "%s (%s): %s\n", r["path"], r["harness"], r["status"])
 					case r["created"] == true:
-						fmt.Fprintf(w, "Installed skill (intentions %s, %s) at %s\n", v, r["harness"], r["path"])
+						fmt.Fprintf(w, "Installed %s (intentions %s, %s) at %s\n", what, v, r["harness"], r["path"])
 					case r["updated"] == true:
-						fmt.Fprintf(w, "Updated skill (intentions %s, %s) at %s\n", v, r["harness"], r["path"])
+						fmt.Fprintf(w, "Updated %s (intentions %s, %s) at %s\n", what, v, r["harness"], r["path"])
 					default:
-						fmt.Fprintf(w, "Skill already up to date (%s) at %s\n", r["harness"], r["path"])
+						fmt.Fprintf(w, "Already up to date: %s (%s) at %s\n", what, r["harness"], r["path"])
 					}
 				}
 				for _, wmsg := range warnings {
@@ -203,14 +263,19 @@ version — use it in CI.`,
 	}
 	cmd.Flags().StringArrayVar(&harnesses, "harness", nil, "preset(s) to install: "+presetNames()+" (default claude; repeatable)")
 	cmd.Flags().BoolVar(&user, "user", false, "install to the preset's personal location under $HOME")
-	cmd.Flags().StringVar(&dir, "dir", "", "install SKILL.md into <dir> (cannot combine with --harness/--user)")
+	cmd.Flags().StringArrayVar(&names, "skill", nil, "skill(s) to install: "+strings.Join(skill.Names(), "|")+" (default all; repeatable)")
+	cmd.Flags().StringVar(&dir, "dir", "", "install one skill's SKILL.md into <dir> (cannot combine with --harness/--user)")
 	cmd.Flags().StringVar(&file, "file", "", "with --harness agents-md: the file to hold the section (default AGENTS.md)")
 	cmd.Flags().BoolVar(&force, "force", false, "replace a skill file not written by intentions")
 	cmd.Flags().BoolVar(&check, "check", false, "verify the installed skill without writing; exit 4 on drift")
 	return cmd
 }
 
-func resolveTargets(harnesses []string, user bool, dir, file string) ([]target, error) {
+func resolveTargets(harnesses, names []string, user bool, dir, file string) ([]target, error) {
+	sks, err := skillsByName(names)
+	if err != nil {
+		return nil, err
+	}
 	if dir != "" {
 		if len(harnesses) > 0 || user {
 			return nil, usageErr("--dir cannot be combined with --harness or --user")
@@ -218,11 +283,18 @@ func resolveTargets(harnesses []string, user bool, dir, file string) ([]target, 
 		if file != "" {
 			return nil, usageErr("--file is only valid with --harness agents-md")
 		}
+		if len(names) > 1 {
+			return nil, usageErr("--dir writes one skill; name at most one --skill")
+		}
+		sk := skill.Core()
+		if len(names) == 1 {
+			sk = sks[0]
+		}
 		p, err := filepath.Abs(filepath.Join(dir, "SKILL.md"))
 		if err != nil {
 			return nil, err
 		}
-		return []target{{harness: "dir", path: p, kind: kindSkillFile}}, nil
+		return []target{{harness: "dir", skill: sk, path: p, kind: kindSkillFile}}, nil
 	}
 	if len(harnesses) == 0 {
 		harnesses = []string{"claude"}
@@ -247,33 +319,46 @@ func resolveTargets(harnesses []string, user bool, dir, file string) ([]target, 
 			continue
 		}
 		seen[h] = true
-		var rel string
-		switch {
-		case user && p.user == "":
+		if user && p.user == "" {
 			return nil, usageErr("--harness %s has no personal (--user) location", p.name)
-		case user:
-			home, err := os.UserHomeDir()
+		}
+		if p.kind == kindAgentsSection {
+			if len(names) > 0 {
+				return nil, usageErr("--skill cannot be combined with --harness agents-md: the section always holds every skill")
+			}
+			rel := filepath.FromSlash(p.project)
+			if file != "" {
+				rel = file
+			}
+			abs, err := filepath.Abs(rel)
 			if err != nil {
 				return nil, err
 			}
-			rel = filepath.Join(home, filepath.FromSlash(p.user))
-		case p.kind == kindAgentsSection && file != "":
-			rel = file
-		default:
-			rel = filepath.FromSlash(p.project)
+			out = append(out, target{harness: p.name, path: abs, kind: p.kind})
+			continue
 		}
-		abs, err := filepath.Abs(rel)
-		if err != nil {
-			return nil, err
+		for _, sk := range sks {
+			rel := filepath.FromSlash(forSkill(p.project, sk.Name))
+			if user {
+				home, err := os.UserHomeDir()
+				if err != nil {
+					return nil, err
+				}
+				rel = filepath.Join(home, filepath.FromSlash(forSkill(p.user, sk.Name)))
+			}
+			abs, err := filepath.Abs(rel)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, target{harness: p.name, skill: sk, path: abs, kind: p.kind, user: user})
 		}
-		out = append(out, target{harness: p.name, path: abs, kind: p.kind, user: user})
 	}
 	return out, nil
 }
 
 // installTarget writes one target and reports created|updated|unchanged.
 func installTarget(t target, force bool) (string, error) {
-	rendered := renderFor(t.kind)
+	rendered := renderFor(t.kind, t.skill)
 	existing, err := os.ReadFile(t.path)
 	exists := err == nil
 	if err != nil && !os.IsNotExist(err) {
@@ -319,7 +404,7 @@ func installTarget(t target, force bool) (string, error) {
 
 // checkTarget reports ok|missing|differs|foreign without writing.
 func checkTarget(t target) (string, error) {
-	rendered := renderFor(t.kind)
+	rendered := renderFor(t.kind, t.skill)
 	existing, err := os.ReadFile(t.path)
 	if os.IsNotExist(err) {
 		return "missing", nil
@@ -349,13 +434,14 @@ func checkTarget(t target) (string, error) {
 }
 
 // duplicateWarnings names other Copilot-readable project locations that
-// already hold a particulars skill, so the user does not load it twice.
+// already hold a intentions skill, so the user does not load it twice.
 func duplicateWarnings(t target) []string {
 	if t.user || t.kind != kindSkillFile || t.harness == "dir" {
 		return nil
 	}
 	var others []string
-	for _, loc := range copilotLocations {
+	locs := copilotLocations(t.skill.Name)
+	for _, loc := range locs {
 		abs, err := filepath.Abs(filepath.FromSlash(loc))
 		if err != nil || abs == t.path {
 			continue
@@ -368,7 +454,7 @@ func duplicateWarnings(t target) []string {
 	if len(others) == 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("GitHub Copilot also reads %s; it will load the intentions skill more than once — keep one of %s", strings.Join(others, " and "), strings.Join(copilotLocations, ", "))}
+	return []string{fmt.Sprintf("GitHub Copilot also reads %s; it will load the %s skill more than once — keep one of %s", strings.Join(others, " and "), t.skill.Name, strings.Join(locs, ", "))}
 }
 
 func writeAtomicFile(path string, data []byte) error {

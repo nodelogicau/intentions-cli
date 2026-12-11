@@ -149,7 +149,7 @@ intentions intention add --title "Read the board pack" --json
 | `validate` | Check the whole workspace; exits 4 on any error. An intention reaching no firm terminus of its subject is a warning (`unserved`) naming the fix; a record selected under a policy since withdrawn is a warning (`selector_withdrawn`); a means whose end was abandoned is a warning (`abandoned_end`); an intention whose hold link an unretired commitment also carries is a warning (`hold_imported`) naming both fixes; an adopted import whose event moved is a warning (`adopted_moved`); an import adopted for an intention whose subject isn't a party, that has parties or a hold link (`adopted_subject_not_party`, `adopted_with_parties`, `adopted_with_hold`), and an intention two commitments name (`intention_two_commitments`), are errors; a placement start whose zone this binary doesn't know (`zone_unknown`), or whose offset isn't that zone's at that instant (`zone_offset_mismatch`, fixed by `select <int> --replace`), is a warning; an import directed at no one (`directed_at_no_one`) and imports without `calendar.addresses` (`calendar_addresses_missing`) are info; a terminus retired as `fulfilled` (`terminus_fulfilled`) or superseded by anything but a terminus of its subject (`terminus_successor`) is an error; a `superseded_by` list on anything but a terminus, of fewer than two, or with a repeated entry is an error (`superseded_by`); a tentative terminus is info (`draft_terminus`); an intention whose `serves` reaches a split terminus is info (`split_terminus`), naming the successors to re-point to |
 | `index [--check]` | Rebuild `index.yaml`, or verify it and exit 4 on drift |
 | `migrate [--check]` | Move a `intentions/0.1` workspace to `intentions/0.2`: the person's act, refused while any intention is unserved; `--check` reports and writes nothing |
-| `skill show\|install` | Print or install the embedded agent skill for a harness; `install --check` for CI |
+| `skill show\|install` | Print or install the embedded agent skills for a harness (`--skill` to pick one); `install --check` for CI |
 | `serve [--mcp] [--api] [--workspace D] [--http ADDR [--http-token-file F]] [--no-ask]` | Serve the workspace to an MCP client over stdio, or over Streamable HTTP with a bearer token (see [docs/mcp.md](docs/mcp.md#over-http)); with `--api`, also read-only REST views under `/api/v1/` for clients that need no model (see [docs/rest.md](docs/rest.md)). A client that can ask the person lets them firm a terminus in its own form; `--no-ask` turns that off (see [Firming a terminus from a client](#firming-a-terminus-from-a-client)) |
 | `version` | Binary version, the format version it writes (`intentions/0.2`) and the ones it reads |
 
@@ -290,7 +290,7 @@ sharing the UID, and a write that sets such a link is accepted with the same
 warning under `findings`. The CLI writes no events: the hold's shape (start and
 duration, a URI location, the title, always opaque, `STATUS` from stability)
 and releasing it after `abandoned` or `superseded` are the harness's, set out
-in the skill.
+in the `intentions-calendar` skill.
 
 ### Calendar import
 
@@ -352,35 +352,53 @@ Cancelling the commitment clears the intention's placement; a replacing
 
 ## Agent skill
 
-The binary carries an agent-facing skill: the list-before-add loop, a verb
-table, and the rules that keep a harness on its side of the line (draft
-tentative, never invent a slot, never firm without a policy). It is stamped
-with the binary's version so skill and verbs cannot drift. This is the
-recommended setup for any harness that will drive `intentions`.
+The binary carries a set of two agent-facing skills, stamped with the binary's
+version so skills and verbs cannot drift. This is the recommended setup for
+any harness that will drive `intentions`.
+
+| Skill | Teaches |
+|---|---|
+| `intentions` | the list-before-add loop, a verb table, and the rules that keep a harness on its side of the line (draft tentative, never invent a slot, never firm without a policy) |
+| `intentions-calendar` | importing calendar events as commitments, calendar holds, zones across the calendar boundary, and answering, cancelling and listing commitments |
+
+A harness that loads skills by description reads `intentions-calendar` only
+when an event, a hold or a commitment is in hand. The core keeps the rule that
+matters even without it: a commitment is accepted, declined or cancelled only
+on the person's word.
+
+`install` writes the whole set unless `--skill` narrows it. For each skill `<s>`:
 
 | Preset | Writes | Read by |
 |---|---|---|
-| `claude` (default) | `.claude/skills/intentions/SKILL.md` | Claude Code, GitHub Copilot |
-| `copilot` | `.github/skills/intentions/SKILL.md` | GitHub Copilot |
-| `agents` | `.agents/skills/intentions/SKILL.md` | GitHub Copilot; the vendor-neutral Agent Skills location |
-| `cursor` | `.cursor/rules/intentions.mdc` | Cursor |
-| `agents-md` | a bounded section in `AGENTS.md` | Codex, Jules, Gemini CLI, Cursor, Copilot, and others |
+| `claude` (default) | `.claude/skills/<s>/SKILL.md` | Claude Code, GitHub Copilot |
+| `copilot` | `.github/skills/<s>/SKILL.md` | GitHub Copilot |
+| `agents` | `.agents/skills/<s>/SKILL.md` | GitHub Copilot; the vendor-neutral Agent Skills location |
+| `cursor` | `.cursor/rules/<s>.mdc` | Cursor |
+| `agents-md` | one bounded section in `AGENTS.md` holding both skills | Codex, Jules, Gemini CLI, Cursor, Copilot, and others |
 
 ```sh
-intentions skill install                      # Claude Code (and Copilot)
-intentions skill install --harness cursor     # Cursor rule
+intentions skill install                      # both skills for Claude Code (and Copilot)
+intentions skill install --harness cursor     # one Cursor rule per skill
 intentions skill install --harness agents-md  # section in AGENTS.md; the rest of the file is untouched
 intentions skill install --user               # personal location (claude/copilot/agents presets)
-intentions skill show --harness agents-md     # print any variant to pipe elsewhere
+intentions skill install --skill intentions   # one skill only (repeatable)
+intentions skill install --dir ./out          # one skill's SKILL.md (the core, unless --skill names another)
+intentions skill show --skill intentions-calendar --harness cursor  # print any variant to pipe elsewhere
 ```
 
 GitHub Copilot reads all three skills directories, so install to exactly one;
-`install` warns if it sees a second. `install` never overwrites a skill file it
-did not write (pass `--force` once if you are replacing a hand-written one),
-and for `agents-md` it owns only the text between its markers. `skill install
---check` verifies without writing and exits 4 on drift, which is how CI keeps
-the committed copy at [`.claude/skills/intentions/SKILL.md`](.claude/skills/intentions/SKILL.md)
-honest. The source is [`skills/intentions/SKILL.md`](skills/intentions/SKILL.md).
+`install` warns, per skill, if it sees a second. `install` never overwrites a
+skill file it did not write (pass `--force` once if you are replacing a
+hand-written one), and for `agents-md` it owns only the text between its
+markers. `skill install --check` verifies every skill without writing and exits
+4 on drift or a missing file, which is how CI keeps the committed copies under
+[`.claude/skills/`](.claude/skills/) honest. The sources are
+[`skills/intentions/SKILL.md`](skills/intentions/SKILL.md) and
+[`skills/intentions-calendar/SKILL.md`](skills/intentions-calendar/SKILL.md).
+
+**Upgrading:** after installing a new binary, re-run `intentions skill install`
+with the same flags as before. A skill installed before the split into two
+fails `--check` (the calendar skill is `missing`) until you do.
 
 ## Use from Claude Desktop or any MCP client
 
@@ -389,7 +407,7 @@ over Streamable HTTP for hosted clients, behind a bearer token) with one tool pe
 verb; every result equals the verb's `--json` output, and every refusal the
 verbs make, the tools make. Claude Desktop users install the `.mcpb` bundle
 from the releases page and pick a workspace folder; other clients run the
-binary with `serve --mcp`. The server sends the agent skill as its
+binary with `serve --mcp`. The server sends both agent skills as its
 instructions, so a client that never reads the repository still gets the
 discipline, plus the workspace's own `intentions.md`.
 

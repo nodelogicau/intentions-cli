@@ -12,14 +12,17 @@ decision. It comes down to whether your harness already has a shell.
 
 | | Always in context | When planning work happens |
 |---|---|---|
-| MCP server | ~17,000 tokens (34 tool schemas ≈ 11,500, instructions ≈ 5,500) | the same |
-| Skill + CLI | ~160 tokens (the skill's frontmatter description) | ~3,500 tokens (the body loads when triggered) |
+| MCP server | ~22,000 tokens (35 tool schemas ≈ 12,700, instructions ≈ 9,500) | the same |
+| Skill + CLI | ~200 tokens (the two skills' frontmatter descriptions) | ~7,000 tokens for the core body when triggered; ~9,000 when the `intentions-calendar` body also loads, which happens only with a calendar event, a hold or a commitment in hand |
+
+Figures are characters ÷ 4, measured on a fresh workspace's `tools/list` and
+`initialize` responses and on the two SKILL.md files.
 
 **Use the skill and the CLI in harnesses that have a shell**: Claude Code,
 Cursor's agent, Codex.
 
 - The tool definitions and instructions are loaded in *every* session, whether
-  or not it touches the person's plans; the skill stays collapsed to its
+  or not it touches the person's plans; each skill stays collapsed to its
   description until something triggers it.
 - The shell composes: `intentions resolve <id> --json | jq …`, a loop over
   ids, `check --fail-on-flags` in CI. MCP tools are atomic calls.
@@ -169,9 +172,12 @@ it.
 At `initialize` the server sends `instructions`: which workspace it is bound
 to and its default subject, that writes land as files for a person to review,
 that the tool names are the format's Reference Tool Set, exposed as listed,
-and the full intentions discipline, the same text as the agent skill: list before you
+and the full intentions discipline, the same text as the agent skills: list before you
 add, a duration and a window never a slot, draft tentative, resolve then ask,
-a policy is the only way a harness firms or selects alone. The same text is
+a policy is the only way a harness firms or selects alone. Instructions have
+no progressive disclosure, so they carry both skill bodies, the `intentions`
+core and then `intentions-calendar` (importing events, calendar holds,
+answering and cancelling commitments). The same text is
 available as the prompt `intentions-discipline` for clients that surface
 prompts.
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/nodelogicau/intentions-cli/internal/model"
 	"github.com/nodelogicau/intentions-cli/internal/store"
+	skill "github.com/nodelogicau/intentions-cli/skills"
 )
 
 const (
@@ -159,10 +160,20 @@ func list(m map[string]any, k string) []any { l, _ := m[k].([]any); return l }
 func TestInstructionsPromptAndTools(t *testing.T) {
 	h := newHarness(t, "claude-ai", Options{})
 	ins := h.cs.InitializeResult().Instructions
-	for _, want := range []string{h.ws.Root, "default subject is " + ada, "Tool names are the Intentions Format's Reference Tool Set", "Workspace conventions (intentions.md)"} {
+	for _, want := range []string{h.ws.Root, "default subject is " + ada, "Tool names are the Intentions Format's Reference Tool Set", "Workspace conventions (intentions.md)", "List before you add"} {
 		if !strings.Contains(ins, want) {
 			t.Errorf("instructions lack %q", want)
 		}
+	}
+	// Every skill body, in set order, before the conventions heading.
+	conventionsAt := strings.Index(ins, "## Workspace conventions (")
+	prev := -1
+	for _, sk := range skill.Set() {
+		at := strings.Index(ins, string(sk.Body()))
+		if at < 0 || at <= prev || at > conventionsAt {
+			t.Errorf("instructions should carry the %s body in order before the conventions (at %d, previous %d, conventions %d)", sk.Name, at, prev, conventionsAt)
+		}
+		prev = at
 	}
 	ps, err := h.cs.ListPrompts(context.Background(), nil)
 	if err != nil || len(ps.Prompts) != 1 || ps.Prompts[0].Name != PromptName {

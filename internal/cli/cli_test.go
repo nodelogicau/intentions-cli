@@ -935,40 +935,55 @@ func TestSkillShowAndInstall(t *testing.T) {
 	if sj.str("content") != show.stdout || sj.str("version") != "dev" {
 		t.Errorf("show json: %v", sj.json["version"])
 	}
-	// Fresh install, idempotent reinstall, check.
+	// Fresh install writes the whole set; idempotent reinstall; check.
 	r := mustOK(t, run(t, "", "", "skill", "install"), "install")
 	target := filepath.Join(work, ".claude", "skills", "intentions", "SKILL.md")
-	gotPath, _ := filepath.EvalSymlinks(r.str("path"))
-	wantPath, _ := filepath.EvalSymlinks(target)
-	if r.json["created"] != true || gotPath != wantPath {
-		t.Errorf("install: %v", r.json)
+	ts, _ := r.json["targets"].([]any)
+	if len(ts) != 2 || r.json["path"] != nil {
+		t.Fatalf("install should write two targets and flatten none: %v", r.json)
+	}
+	for i, name := range []string{"intentions", "intentions-calendar"} {
+		tg := ts[i].(map[string]any)
+		want := filepath.Join(work, ".claude", "skills", name, "SKILL.md")
+		if tg["created"] != true || tg["skill"] != name || !samePath(tg["path"].(string), want) {
+			t.Errorf("target %d: %v", i, tg)
+		}
+		if b, _ := os.ReadFile(want); string(b) != text(t, "", "skill", "show", "--skill", name).stdout {
+			t.Errorf("%s: installed content differs from show --skill", name)
+		}
 	}
 	if b, _ := os.ReadFile(target); string(b) != show.stdout {
 		t.Error("installed content differs from show")
 	}
-	if r := run(t, "", "", "skill", "install"); r.code != 0 || r.json["unchanged"] != true {
-		t.Errorf("reinstall: %v", r.json)
+	r = run(t, "", "", "skill", "install")
+	for _, tg := range r.json["targets"].([]any) {
+		if r.code != 0 || tg.(map[string]any)["unchanged"] != true {
+			t.Errorf("reinstall: %v", r.json)
+		}
 	}
-	if r := run(t, "", "", "skill", "install", "--check"); r.code != 0 || r.str("status") != "ok" {
-		t.Errorf("check: %d %v", r.code, r.json)
+	r = run(t, "", "", "skill", "install", "--check")
+	for _, tg := range r.json["targets"].([]any) {
+		if r.code != 0 || tg.(map[string]any)["status"] != "ok" {
+			t.Errorf("check: %d %v", r.code, r.json)
+		}
 	}
 	// A foreign file is protected; --force replaces it; a drifted own file is updated.
 	_ = os.WriteFile(target, []byte("# mine\n"), 0o644)
-	if r := run(t, "", "", "skill", "install"); r.code != 1 || !strings.Contains(errMsg(r), "--force") {
+	if r := run(t, "", "", "skill", "install", "--skill", "intentions"); r.code != 1 || !strings.Contains(errMsg(r), "--force") {
 		t.Errorf("foreign: %d %s", r.code, errMsg(r))
 	}
-	if r := run(t, "", "", "skill", "install", "--check"); r.code != 4 || r.str("status") != "foreign" {
+	if r := run(t, "", "", "skill", "install", "--skill", "intentions", "--check"); r.code != 4 || r.str("status") != "foreign" {
 		t.Errorf("check foreign: %d %v", r.code, r.json)
 	}
-	if r := run(t, "", "", "skill", "install", "--force"); r.code != 0 || r.json["updated"] != true {
+	if r := run(t, "", "", "skill", "install", "--skill", "intentions", "--force"); r.code != 0 || r.json["updated"] != true {
 		t.Errorf("force: %v", r.json)
 	}
 	b, _ := os.ReadFile(target)
 	_ = os.WriteFile(target, []byte(strings.Replace(string(b), "## The loop", "## The loop!", 1)), 0o644)
-	if r := run(t, "", "", "skill", "install", "--check"); r.code != 4 || r.str("status") != "differs" {
+	if r := run(t, "", "", "skill", "install", "--skill", "intentions", "--check"); r.code != 4 || r.str("status") != "differs" {
 		t.Errorf("check differs: %d %v", r.code, r.json)
 	}
-	if r := run(t, "", "", "skill", "install"); r.code != 0 || r.json["updated"] != true {
+	if r := run(t, "", "", "skill", "install", "--skill", "intentions"); r.code != 0 || r.json["updated"] != true {
 		t.Errorf("update own: %v", r.json)
 	}
 	// Presets: copilot, agents (user), cursor, agents-md, several at once, --dir.
@@ -991,7 +1006,7 @@ func TestSkillShowAndInstall(t *testing.T) {
 		t.Errorf("agents-md splice:\n%s", am[:200])
 	}
 	multi := mustOK(t, run(t, "", "", "skill", "install", "--harness", "claude", "--harness", "cursor"), "multi")
-	if len(multi.json["targets"].([]any)) != 2 {
+	if len(multi.json["targets"].([]any)) != 4 {
 		t.Errorf("multi targets: %v", multi.json["targets"])
 	}
 	mustOK(t, run(t, "", "", "skill", "install", "--dir", filepath.Join(work, "tmp", "skills")), "dir")
@@ -999,7 +1014,15 @@ func TestSkillShowAndInstall(t *testing.T) {
 		t.Error("dir target missing")
 	}
 	// Conflicting flags.
-	for _, args := range [][]string{{"--user", "--dir", "x"}, {"--harness", "cursor", "--user"}, {"--file", "AGENTS.md"}, {"--harness", "nope"}} {
+	for _, args := range [][]string{
+		{"--user", "--dir", "x"},
+		{"--harness", "cursor", "--user"},
+		{"--file", "AGENTS.md"},
+		{"--harness", "nope"},
+		{"--skill", "nope"},
+		{"--harness", "agents-md", "--skill", "intentions"},
+		{"--dir", "x", "--skill", "intentions", "--skill", "intentions-calendar"},
+	} {
 		full := append([]string{"skill", "install"}, args...)
 		if r := run(t, "", "", full...); r.code != 2 {
 			t.Errorf("%v: exit %d", args, r.code)
@@ -3076,5 +3099,150 @@ func TestSplitTerminus(t *testing.T) {
 	mustOK(t, run(t, ws, "", "desire", "retire", d1, "--kind", "superseded", "--superseded-by", d2), "desire superseded")
 	if !strings.Contains(readFile(t, ws, "desires/"+d1+".yaml"), "superseded_by: "+d2+"\n") {
 		t.Errorf("desire file:\n%s", readFile(t, ws, "desires/"+d1+".yaml"))
+	}
+}
+
+// samePath compares two paths after resolving symlinks (macOS temp dirs live
+// under /private).
+func samePath(a, b string) bool {
+	ra, _ := filepath.EvalSymlinks(a)
+	rb, _ := filepath.EvalSymlinks(b)
+	return ra != "" && ra == rb
+}
+
+func TestSkillSet(t *testing.T) {
+	work := t.TempDir()
+	cwd, _ := os.Getwd()
+	_ = os.Chdir(work)
+	defer func() { _ = os.Chdir(cwd) }()
+	home := filepath.Join(work, "home")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	core := filepath.Join(work, ".claude", "skills", "intentions", "SKILL.md")
+	cal := filepath.Join(work, ".claude", "skills", "intentions-calendar", "SKILL.md")
+	target := func(r result, i int) map[string]any {
+		ts, _ := r.json["targets"].([]any)
+		if i >= len(ts) {
+			t.Fatalf("no target %d: %v", i, r.json)
+		}
+		return ts[i].(map[string]any)
+	}
+
+	// show --skill selects; JSON names the skill; unknown is a usage error.
+	if r := text(t, "", "skill", "show", "--skill", "intentions-calendar"); r.code != 0 || !strings.HasPrefix(r.stdout, "---\n") || !strings.Contains(r.stdout, "name: intentions-calendar") {
+		t.Errorf("show calendar: %d %q", r.code, r.stdout[:60])
+	}
+	if r := run(t, "", "", "skill", "show"); r.str("skill") != "intentions" {
+		t.Errorf("show --json skill: %v", r.json["skill"])
+	}
+	if r := run(t, "", "", "skill", "show", "--skill", "nope"); r.code != 2 {
+		t.Errorf("unknown skill: %d", r.code)
+	}
+	if r := run(t, "", "", "skill", "show", "--harness", "agents-md", "--skill", "intentions"); r.code != 2 {
+		t.Errorf("agents-md with --skill: %d", r.code)
+	}
+
+	// Cursor: the core rule opens with the intentions body; the calendar rule
+	// carries the calendar description and body.
+	cur := text(t, "", "skill", "show", "--harness", "cursor")
+	if !strings.HasPrefix(cur.stdout, "---\ndescription: \"") || !strings.Contains(cur.stdout, "\nalwaysApply: false\n---\n<!-- installed by intentions dev; regenerate with: intentions skill install --harness cursor -->\n\nYou are drafting a person's plans") {
+		t.Errorf("cursor core rule:\n%s", cur.stdout[:300])
+	}
+	calShow := run(t, "", "", "skill", "show", "--harness", "cursor", "--skill", "intentions-calendar")
+	if c := calShow.str("content"); calShow.code != 0 || !strings.Contains(c, "This skill extends the `intentions` skill") || !strings.Contains(c, "## Rules for commitments") || strings.Contains(c, "You are drafting a person's plans") {
+		t.Errorf("cursor calendar rule: %d", calShow.code)
+	}
+
+	// AGENTS.md section holds the whole set, core first, and names no skill.
+	sec := run(t, "", "", "skill", "show", "--harness", "agents-md")
+	c := sec.str("content")
+	ci := strings.Index(c, "\n## intentions — planning with intentions\n")
+	ri := strings.Index(c, "\n### intentions-calendar — commitments and the calendar\n")
+	if _, has := sec.json["skill"]; has || ci < 0 || ri < ci || !strings.HasPrefix(c, "<!-- intentions:skill:start") || !strings.HasSuffix(c, "<!-- intentions:skill:end -->\n") {
+		t.Errorf("agents-md section: skill=%v core=%d calendar=%d", sec.json["skill"], ci, ri)
+	}
+
+	// One skill selected: only its file, flattened shape.
+	r := run(t, "", "", "skill", "install", "--skill", "intentions-calendar")
+	if r.code != 0 || !samePath(r.str("path"), cal) || r.str("skill") != "intentions-calendar" || r.json["created"] != true {
+		t.Fatalf("one skill: %v", r.json)
+	}
+	if _, err := os.Stat(core); err == nil {
+		t.Error("core should not be written when only the calendar skill is selected")
+	}
+
+	// Missing: nothing installed for the core → check exits 4 naming it.
+	_ = os.Remove(cal)
+	r = run(t, "", "", "skill", "install", "--check")
+	if r.code != 4 || target(r, 0)["status"] != "missing" || target(r, 1)["status"] != "missing" {
+		t.Errorf("missing: %d %v", r.code, r.json)
+	}
+
+	// Installed before the split: an earlier binary wrote a core with the
+	// calendar text still in it. Check reports the calendar skill missing and
+	// the core differing; install updates the one and creates the other.
+	cur0 := text(t, "", "skill", "show").stdout
+	older := strings.Replace(cur0, "installed by intentions dev;", "installed by intentions 0.20.0;", 1)
+	older = strings.Replace(older, "version: \"dev\"", "version: \"0.20.0\"", 1)
+	older += "\n## Rules for commitments\n\nformerly here\n"
+	_ = os.MkdirAll(filepath.Dir(core), 0o755)
+	_ = os.WriteFile(core, []byte(older), 0o644)
+	r = run(t, "", "", "skill", "install", "--check")
+	if r.code != 4 || target(r, 0)["status"] != "differs" || target(r, 1)["status"] != "missing" || target(r, 1)["skill"] != "intentions-calendar" {
+		t.Errorf("pre-split check: %d %v", r.code, r.json)
+	}
+	// A current core alone still fails the check: the calendar skill is missing.
+	_ = os.WriteFile(core, []byte(cur0), 0o644)
+	r = run(t, "", "", "skill", "install", "--check")
+	if r.code != 4 || target(r, 0)["status"] != "ok" || target(r, 1)["status"] != "missing" {
+		t.Errorf("core-only check: %d %v", r.code, r.json)
+	}
+	_ = os.WriteFile(core, []byte(older), 0o644)
+	r = run(t, "", "", "skill", "install")
+	if r.code != 0 || target(r, 0)["updated"] != true || target(r, 1)["created"] != true {
+		t.Errorf("upgrade: %v", r.json)
+	}
+	plain := text(t, "", "skill", "install")
+	if !strings.Contains(plain.stdout, "intentions skill") || !strings.Contains(plain.stdout, "intentions-calendar skill") {
+		t.Errorf("plain lines should name each skill:\n%s", plain.stdout)
+	}
+
+	// Cursor writes one rule per skill.
+	r = run(t, "", "", "skill", "install", "--harness", "cursor")
+	if r.code != 0 || !samePath(target(r, 1)["path"].(string), filepath.Join(work, ".cursor", "rules", "intentions-calendar.mdc")) {
+		t.Errorf("cursor set: %v", r.json)
+	}
+
+	// Copilot warning names each skill's other location.
+	r = run(t, "", "", "skill", "install", "--harness", "copilot")
+	ws, _ := r.json["warnings"].([]any)
+	if r.code != 0 || len(ws) != 2 || !strings.Contains(ws[0].(string), ".claude/skills/intentions/SKILL.md") || !strings.Contains(ws[1].(string), ".claude/skills/intentions-calendar/SKILL.md") || !strings.Contains(ws[1].(string), "intentions-calendar skill") {
+		t.Errorf("per-skill warnings: %v", ws)
+	}
+	for _, n := range []string{"intentions", "intentions-calendar"} {
+		if _, err := os.Stat(filepath.Join(work, ".github", "skills", n, "SKILL.md")); err != nil {
+			t.Errorf("copilot %s: %v", n, err)
+		}
+	}
+
+	// User scope writes both, for claude and agents.
+	mustOK(t, run(t, "", "", "skill", "install", "--user"), "user")
+	mustOK(t, run(t, "", "", "skill", "install", "--harness", "agents", "--user"), "agents user")
+	for _, dir := range []string{".claude", ".agents"} {
+		for _, n := range []string{"intentions", "intentions-calendar"} {
+			if _, err := os.Stat(filepath.Join(home, dir, "skills", n, "SKILL.md")); err != nil {
+				t.Errorf("user %s %s: %v", dir, n, err)
+			}
+		}
+	}
+
+	// --dir writes the core by default, or the one skill named.
+	r = mustOK(t, run(t, "", "", "skill", "install", "--dir", filepath.Join(work, "d0")), "dir")
+	if got, _ := os.ReadFile(filepath.Join(work, "d0", "SKILL.md")); r.str("skill") != "intentions" || !strings.Contains(string(got), "name: intentions\n") {
+		t.Errorf("--dir: %v", r.json)
+	}
+	r = run(t, "", "", "skill", "install", "--dir", filepath.Join(work, "d"), "--skill", "intentions-calendar")
+	if got, _ := os.ReadFile(filepath.Join(work, "d", "SKILL.md")); r.code != 0 || !strings.Contains(string(got), "name: intentions-calendar") {
+		t.Errorf("--dir --skill: %v", r.json)
 	}
 }
