@@ -5,6 +5,15 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-11
+
+The agent skill is split in two. A harness that loads skills by description
+now reads the calendar material only when an event, a hold or a commitment is
+in hand ([#28](https://github.com/nodelogicau/intentions-cli/pull/28)). After
+upgrading, re-run `intentions skill install`. A default `skill install --json`
+now reports two targets. The workspace format is unchanged, so binaries that
+share a workspace need not be upgraded together.
+
 ### Added
 
 - **`skill show --skill <name>` and `skill install --skill <name>`** (repeatable
@@ -888,7 +897,8 @@ versioning, the temporal engine, intention and availability verbs, `validate`,
 `index`, `show`, `bounds`. Stops before resolution, consistency, commitments
 and calendar import. Raised the thirteen SPEC-FEEDBACK items.
 
-[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.17.0...v0.18.0
