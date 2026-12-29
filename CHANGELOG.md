@@ -5,6 +5,13 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- **Claude on the web can firm a terminus over HTTP.** Over a remote connector,
+  `intention_firm` shows the form there, and accepting it firms the terminus.
+  Desktop and a phone declare the same capability over a remote connector, but
+  whether they show the form isn't checked.
+
 ## [0.21.0] - 2026-12-11
 
 The agent skill is split in two. A harness that loads skills by description

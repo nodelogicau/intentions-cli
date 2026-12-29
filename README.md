@@ -442,7 +442,8 @@ Clients checked (December 2026):
 |---|---|---|
 | Claude Code 2.1.337 | Yes: declares form and URL elicitation, on protocol `2026-07-28` | The form appears in the terminal; a confirmation firms the terminus as the person's act |
 | Claude Desktop (local agent mode) | Through the view: declares MCP Apps but no elicitation, on protocol `2025-11-25` | `terminus_ask` shows the view; a click on **Firm** firms the terminus as the person's act. **Not now** leaves it tentative. The model is not offered the view's tools and cannot call them, through the App view tool list either; the view's calls come over a second connection Desktop opens for it |
-| claude.ai over HTTP | Not checked | |
+| Claude on the web, over a remote connector | Yes: declares elicitation, and MCP Apps too, on protocol `2025-11-25` | `intention_firm` shows the form, and accepting it firms the terminus as the person's act. `terminus_ask` refuses, as for any client that can be asked with a form |
+| Claude Desktop and Claude on a phone, over a remote connector | Declare the same as the web | Whether the form appears isn't checked |
 
 ## Attribution
 
