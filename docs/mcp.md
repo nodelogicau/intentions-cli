@@ -347,12 +347,15 @@ show the view, so a client that ignores the marking never offers them to its
 model. A state issued for the view is not accepted as an elicitation's, nor
 the other way round.
 
-Over HTTP all three tools refuse. In Desktop, a model can reach an open view's
-tools for remote connectors but not for local ones, so the view is offered
-only over stdio, which is how the Desktop bundle runs.
+Over HTTP all three tools refuse, so the view is offered only over stdio, which
+is how the Desktop bundle runs. When it was written, it wasn't known whether
+Claude keeps an open view's tools from the model for a remote connector. On
+2026-12-29 a test server found that it did, on the web, on Desktop and on a phone.
+The view still isn't offered there: in all three, Claude declares elicitation over
+a remote connector, so `intention_firm` asks with the form instead.
 
-Of the clients checked, Claude Code shows the form and Claude Desktop shows the
-view; see the [README](../README.md#firming-a-terminus-from-a-client) for the
+Of the clients checked, Claude Code shows the form, as does Claude on the web over
+a remote connector, and Claude Desktop shows the view for a local server; see the [README](../README.md#firming-a-terminus-from-a-client) for the
 list.
 
 The guarantee is only as strong as the client: one that answered forms itself,
