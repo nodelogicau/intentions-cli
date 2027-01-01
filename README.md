@@ -553,8 +553,8 @@ in, so no edit moves one. A file elsewhere under its type directory, which a
 late merge can leave, is still read; `validate` reports it as `misplaced_file`
 and `migrate` moves it. No projection changed, so 0.2 and 0.3 versions are the
 same. A 0.2 workspace keeps flat directories and generated instances until it is
-migrated. A binary older than this release refuses a 0.3 workspace by name, so
-upgrade every binary that shares one before migrating it.
+migrated. A binary older than 0.3 support (v0.21.0 and earlier) refuses a 0.3
+workspace by name, so upgrade every binary that shares one before migrating it.
 
 `habit` joined the 0.2 intention projection after files carried
 `intentions/0.2`: the format's one named exception to the freeze rule,
