@@ -5,6 +5,8 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.22.0] - 2027-01-01
+
 This release writes `intentions/0.3`
 ([#33](https://github.com/nodelogicau/intentions-cli/issues/33)). A 0.1 or 0.2
 workspace works as before until you run `intentions migrate`. Older binaries
@@ -947,7 +949,8 @@ versioning, the temporal engine, intention and availability verbs, `validate`,
 `index`, `show`, `bounds`. Stops before resolution, consistency, commitments
 and calendar import. Raised the thirteen SPEC-FEEDBACK items.
 
-[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.18.0...v0.19.0
