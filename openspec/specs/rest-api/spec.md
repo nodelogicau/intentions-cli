@@ -16,6 +16,7 @@ With `serve --api --http <addr>`, the server SHALL serve the following `GET` vie
 | `/api/v1/availability` | `subject`, `activities`, `scope`, `retired`, `now` | `availability_list` |
 | `/api/v1/commitments` | `party`, `status`, `intention`, `cancelled` | `commitment_list` |
 | `/api/v1/commitments/{id}` | `now` | `commitment_show` |
+| `/api/v1/occurrences` | `from`, `to`, `recurring` (repeatable), `now` | `occurrences` |
 | `/api/v1/unresolved` | `subject`, `scope`, `now` | `unresolved` |
 | `/api/v1/flags` | `id` (repeatable, filling `ids`), `scope`, `now` | `check` |
 | `/api/v1/bounds` | `id`, `calendar`, `clock`, `timezone`, `hemisphere`, `now` | `bounds` |
@@ -102,3 +103,4 @@ When no token is configured, a request under `/api/` whose `Host` is not `127.0.
 #### Scenario: API without HTTP
 - **WHEN** `intentions serve --api` is started without `--http`
 - **THEN** it exits 2 with a message saying `--api` needs `--http`
+

@@ -5,7 +5,7 @@
 `resolve`: an intention's demand matched against the eligible availability of the subject and every party, the resolution range, capacity per occasion, candidate enumeration on a step grid, the relational anchor, ranking by reconsideration cost and preference, and preconditions; and `unresolved`, the standing listing of what still awaits a placement and why.
 ## Requirements
 ### Requirement: Resolve an intention
-`intentions resolve <id> [--limit N] [--step <ISO duration>] [--scope <s>] [--now <RFC 3339>]` SHALL compute ranked candidate placements for one unretired, unplaced intention with both `duration` and `window`, and SHALL write nothing except instances generated over its range. The result SHALL carry `candidates` (each with `rank`, `start`, `end`, `duration`, `location` when constrained, `displaces`, and the supplying availability ids), `candidates_considered` (the full count before `--limit`), `range`, `generated`, and, when empty, `reason`.
+`intentions resolve <id or address> [--limit N] [--step <ISO duration>] [--scope <s>] [--now <RFC 3339>]` SHALL compute ranked candidate placements for one unretired, unplaced intention with both `duration` and `window`, and SHALL write nothing, except that before `intentions/0.3` it writes the instances generated over its range. The result SHALL carry `candidates` (each with `rank`, `start`, `end`, `duration`, `location` when constrained, `displaces`, and the supplying availability ids), `candidates_considered` (the full count before `--limit`), `range`, `generated`, and, when empty, `reason`.
 
 #### Scenario: Candidates in supply
 - **WHEN** an intention has `duration: PT2H` and `window: {calendar: 2026-W38, clock: 08:00/12:00}` and the subject's availability for that week has `clock: 10:00/16:00`
@@ -161,7 +161,7 @@ Candidates SHALL be ordered by rank: 1, overlapping no opaque placed intention a
 - **THEN** it re-resolves as before
 
 ### Requirement: List unresolved intentions
-`intentions unresolved [--subject <uri>] [--scope <s>] [--step <d>] [--now <RFC 3339>]` SHALL list every unretired intention with no placement that is neither a terminus, nor recurring, nor a dormant instance of a habit, each with a `status` of `ready`, `blocked`, `no_candidates`, `incomplete`, or `unresolvable` derived from a dry resolution that writes nothing. A `ready` entry SHALL carry `candidates` (the full count) and `best_rank`; a `blocked` entry `blocked_on`; every non-ready entry a `reason`. Entries SHALL be ordered by the end of their resolution range, soonest first, then those without a range by `timestamp`, then id. The result SHALL carry `entries`, `count`, and `counts` by status.
+`intentions unresolved [--subject <uri>] [--scope <s>] [--step <d>] [--now <RFC 3339>]` SHALL list every unretired intention with no placement that is neither a terminus, nor recurring, nor a dormant instance of a habit, and in an `intentions/0.3` workspace every computed occurrence in view, with its address as `id`, each with a `status` of `ready`, `blocked`, `no_candidates`, `incomplete`, or `unresolvable` derived from a dry resolution that writes nothing. A `ready` entry SHALL carry `candidates` (the full count) and `best_rank`; a `blocked` entry `blocked_on`; every non-ready entry a `reason`. Entries SHALL be ordered by the end of their resolution range, soonest first, then those without a range by `timestamp`, then id. The result SHALL carry `entries`, `count`, and `counts` by status.
 
 #### Scenario: Ready and blocked
 - **WHEN** an intention A has a duration, a window and supply, and an intention B has `window.relative` targeting A, which has no placement
@@ -186,6 +186,10 @@ Candidates SHALL be ordered by rank: 1, overlapping no opaque placed intention a
 #### Scenario: Habit has no effect under 0.1
 - **WHEN** the same workspace's `format` is `intentions/0.1`
 - **THEN** `unresolved` lists those instances as before
+
+#### Scenario: Computed occurrences
+- **WHEN** a daily recurring intention began three months ago and has no instances
+- **THEN** `unresolved` lists its occurrences within the horizon and none whose window has passed
 
 ### Requirement: A party the workspace does not track is unconstrained
 A workspace tracks a party exactly when it holds at least one availability whose `subject` is that party's URI, whether or not that availability is retired, expired, or eligible. A party in an intention's `parties` that the workspace does not track SHALL contribute no supply constraint: resolution SHALL place against the subject's supply and that of every tracked party, and SHALL NOT report no supply on the untracked party's account. The intention's `subject` SHALL NEVER be unconstrained by this rule, whatever their records, including where the subject also appears in `parties`. An untracked party is unconstrained, not satisfied: the commitment created from the placement carries them at `tentative` as any party would be.

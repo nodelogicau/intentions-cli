@@ -3,9 +3,7 @@
 ## Purpose
 
 The agent-facing contract every verb of `intentions` honours: non-interactive operation, `--json` output, stable exit codes, workspace selection, source attribution, and a deterministic clock for tests.
-
 ## Requirements
-
 ### Requirement: Non-interactive operation
 The CLI SHALL never prompt for input or read from a terminal. Prose fields SHALL be accepted via `--title`, `--description`, or `--description-file <path>` where `-` means piped stdin. A command lacking required input SHALL fail with a usage error rather than prompting.
 
@@ -69,11 +67,11 @@ Writing verbs SHALL accept `--now <RFC 3339>` and honour `INTENTIONS_NOW`, used 
 - **THEN** the file carries `timestamp: 2026-09-04T09:12:00Z`
 
 ### Requirement: Version verb
-`intentions version` SHALL print the binary version, the format version it writes (`intentions/0.2`), and the format versions it reads (`intentions/0.1`, `intentions/0.2`); in JSON mode `version`, `format`, and `reads` as a list.
+`intentions version` SHALL print the binary version, the format version it writes (`intentions/0.3`), and the format versions it reads (`intentions/0.1`, `intentions/0.2`, `intentions/0.3`); in JSON mode `version`, `format`, and `reads` as a list.
 
 #### Scenario: Version in JSON
 - **WHEN** `intentions version --json` is run
-- **THEN** stdout is `{"version": <string>, "format": "intentions/0.2", "reads": ["intentions/0.1", "intentions/0.2"]}`
+- **THEN** stdout is `{"version": <string>, "format": "intentions/0.3", "reads": ["intentions/0.1", "intentions/0.2", "intentions/0.3"]}`
 
 ### Requirement: No git operations
 The CLI SHALL NOT run git or modify any git state. Review is the responsibility of the surrounding pull-request workflow.
@@ -81,3 +79,4 @@ The CLI SHALL NOT run git or modify any git state. Review is the responsibility 
 #### Scenario: Write inside a repository
 - **WHEN** any verb writes files inside a git repository
 - **THEN** the working tree changes and no commit, branch, or staging operation occurs
+
