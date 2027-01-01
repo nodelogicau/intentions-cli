@@ -55,6 +55,8 @@ type Server struct {
 	reader reader
 	// stateKey signs the request state of a question put to the person.
 	stateKey []byte
+	// pruneListed is the last list of instances migrate said it would delete.
+	pruneListed string
 }
 
 // PromptName is the prompt carrying the same text as the instructions.
@@ -314,6 +316,13 @@ func (s *Server) env(g *store.Graph, at time.Time, step, scope string) (resolve.
 }
 
 func getObject(g *store.Graph, id string) (model.Object, error) {
+	if _, _, ok := model.SplitAddress(id); ok {
+		in, err := g.Occurrence(id)
+		if err != nil {
+			return nil, err
+		}
+		return in, nil
+	}
 	if _, ok := model.TypeOfID(id); !ok {
 		return nil, apperr.NotFound("%q is not an identifier", id)
 	}
@@ -348,10 +357,14 @@ func getAvailability(g *store.Graph, id string) (*model.Availability, error) {
 	return av, nil
 }
 
-// write checks the single-object rules, then writes.
-func (s *Server) write(obj model.Object) error {
+// write checks the single-object rules, then writes the object and any
+// instance it refers to.
+func (s *Server) write(g *store.Graph, obj model.Object) error {
 	if ps := model.Check(obj); len(ps) > 0 {
 		return apperr.Invalid("%s", ps.Error())
+	}
+	if err := s.ws.WritePending(g); err != nil {
+		return err
 	}
 	return s.ws.WriteObject(obj)
 }
@@ -414,6 +427,8 @@ func boolp(b bool) *bool { return &b }
 var (
 	readOnly = &sdk.ToolAnnotations{ReadOnlyHint: true}
 	additive = &sdk.ToolAnnotations{DestructiveHint: boolp(false)}
+	// destructive is for migrate alone, which deletes files when asked to prune.
+	destructive = &sdk.ToolAnnotations{DestructiveHint: boolp(true)}
 )
 
 // requiring infers the input schema for T as AddTool would and marks fields
@@ -560,6 +575,11 @@ func window(in *windowIn, existing *temporal.Window, ctx temporal.Context, g *st
 		if err := r.Validate(); err != nil {
 			return nil, apperr.Invalid("window.relative: %v", err)
 		}
+		to, err := g.Refer(r.Target)
+		if err != nil {
+			return nil, err
+		}
+		r.Target = to
 		target, ok := g.Get(r.Target)
 		if !ok {
 			return nil, apperr.Refused("window.relative: target %s does not exist", r.Target)

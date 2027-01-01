@@ -121,8 +121,9 @@ modifiers inside double quotes, so `"$id:in-order-to"` silently corrupts the id.
 | Change capacity terms | `intentions availability supersede <id> [changed flags] --json` — never `edit` for window, capacity, activities or location |
 | Withdraw | `intentions intention retire <id> --kind fulfilled\|abandoned\|superseded [--superseded-by <id>] --reason "<why>" --json` (a terminus: `abandoned` or `superseded` by a terminus only; repeat `--superseded-by` when it was refined into several); `intentions availability retire <id> --kind retracted\|superseded …` |
 | What a window means | `intentions bounds <id> --json` or `intentions bounds --calendar this-week --clock 09:00/12:00 --json`; writes nothing |
-| Generate instances | `intentions generate --horizon <P…> [--recurring <id>] --json` → `{created, skipped}`; idempotent. Only when the person asks to plan a named period, and narrow it to that period |
-| Rank placements | `intentions resolve <id> [--limit N] --json` → `{candidates: [{rank, start, end, displaces, supply}], candidates_considered, reason}`; writes nothing but instances |
+| What a recurring intention yields | `intentions occurrences [--from <when>] [--to <when>] [--recurring <id>]... --json` → `{occurrences: [{address, occurrence, title, start, end, instance?, retired?, placement?}], skipped, count}`; writes nothing |
+| Act on one occasion | pass its address, `<recurring id>@<YYYY-MM-DD>`, wherever a verb takes an intention id: `select`, `intention edit`, `intention firm`, `intention retire`, `resolve`, `acknowledge`, `--relative`, `--serves` |
+| Rank placements | `intentions resolve <id> [--limit N] --json` → `{candidates: [{rank, start, end, displaces, supply}], candidates_considered, reason}`; writes nothing |
 | Record the choice | `intentions select <id> --candidate N --json` → `{resolution, intention, commitment?, flags}`; `--replace` to move a placed one |
 | Select under a policy | `intentions select <id> --policy <terminus id> --json` — harness only, top rank-1 candidate only; refused otherwise |
 | What awaits placement | `intentions unresolved [--subject <uri>] --json` → `{entries: [{id, title, status, reason?, blocked_on?, candidates, best_rank?, deadline?}], count, counts}`; `ready` means candidates exist, `blocked` names the target to place first, `incomplete` needs an edit |
@@ -294,25 +295,33 @@ finding under `findings` in its result. The next revision refuses both.
   they looked at a specific flag against a specific state of its counterpart.
   It lapses when the counterpart's projection changes, so it is never a way to
   silence a flag for good.
-- **Do not materialise a recurrence in advance.** Creating a recurring
-  intention writes one file and no instances, which is right: an instance is
-  something intended on a particular day, and it should appear when that day
-  is being planned. `resolve` materialises what its own range needs, so
-  resolving is usually enough. Reach for `generate` only when the person asks
-  to plan a named period, and pass `--horizon` and `--recurring` so you
-  materialise that period and nothing more. A workspace full of instances
-  nobody asked for is a worse review for the person.
+- **An occasion of a recurring intention has no file until something is done
+  to it.** Creating a recurring intention writes one file, and its occasions
+  are computed from the cadence. `unresolved` and `occurrences` list them by
+  address, `<recurring id>@<date>`. Act on one by passing its address: the act
+  writes that occasion as an instance and returns its id. So:
+  - skip one day: `intention retire <address> --kind abandoned`;
+  - move one day: `intention edit <address> --calendar <new day>`;
+  - mark one done: `intention retire <address> --kind fulfilled`;
+  - change every day nobody has acted on: edit the recurring intention.
+  Never act on an occasion only to make a file for it.
+- **An occasion nobody acted on leaves no record.** It drops out of
+  `unresolved` when its window passes. Never report it as done or as missed;
+  the workspace doesn't know. Mark it done only when the person says it was.
+- **Before `intentions/0.3`,** instances are written by `generate`, which
+  `resolve` also runs over its own range. Run it yourself only when the person
+  asks to plan a named period, with `--horizon` and `--recurring` to match.
 - **A habit needs no plan, and it is the person's to declare.** When a
   recurring intention has been fulfilled week after week and the person no
   longer decides when to do it, suggest holding it as habit; never set it,
   since `--habit` from a harness is refused under any policy. A habit
-  generates no instances, and its unplaced instances are dormant: `resolve`
+  has no occurrences, and its unplaced instances are dormant: `resolve`
   refuses them and `unresolved` leaves them out, so do not try to place one.
   Placed instances stand until the person retires them. A habit still serves
   its terminus, and when that reason is withdrawn it is reported unserved:
   that is the moment to ask whether the habit still holds. When it has
   lapsed and the person wants the plan back, run `--clear-habit`. Habit needs
-  an `intentions/0.2` workspace; under 0.1 it is refused, naming `migrate`.
+  an `intentions/0.2` workspace or later; under 0.1 it is refused, naming `migrate`.
 - **No supply is an answer, not an obstacle.** When `resolve` reports no
   candidates, read the reason and tell the person: the window has passed, it
   lies beyond the horizon, a target it waits on is unplaced, or they have
@@ -397,21 +406,32 @@ diff should find the policy named in the PR body.
 
 ## Formats and migration
 
-This binary writes `intentions/0.2` and reads `intentions/0.1` as it is: a
+This binary writes `intentions/0.3` and reads `intentions/0.1` and
+`intentions/0.2` as they are. Under 0.3 a recurring intention's occasions are
+computed, and a file is at `<type>/<YYYY-MM>/<id>.yaml`, the month its id was
+minted in; take paths from a result's `path` and never build one. A 0.2
+workspace keeps its flat directories and its generated instances, and a
 0.1 workspace keeps its old spellings (`duration` and `conditional` on
 availability, the map-shaped `origin`) and its rules (an unserved intention
-is a warning) until the person migrates it. Under 0.2 the file names are
+is a warning), until the person migrates it. From 0.2 on the file names are
 `capacity` and `activities`, `origin` is a plain value with a `resolution`
 field, and an intention that reaches no firm terminus is refused on write and
-an error on `validate`. The same flags and tools work under both.
+an error on `validate`. The same flags work under each.
 
 - **Migration is the person's act.** Run `intentions migrate --check` and
   report what it would change: which files, which versions, which
   acknowledgements it carries across so nothing lapses. If it refuses, it
-  names intentions that reach no firm terminus; walk those up first.
+  names what to fix first: intentions that reach no firm terminus, which you
+  walk up, or recurring intentions with no start date, which you ask about.
+- **`--prune` deletes files, so it is asked for by name.** It removes instances
+  that say nothing beyond their rule. Mention it when `--check --prune` shows
+  many, show the list, and pass it only when the person asks.
+- **Merge or close open branches before migrating.** A branch cut earlier adds
+  files at the old paths; `validate` then reports `misplaced_file`, and the
+  person runs `migrate` again.
 - **Never run `migrate` unasked.** When the person says to, run it on a clean
-  checkout and hand them the diff to review: only shapes, names, versions,
-  the index and `format` move, nothing a person wrote.
+  checkout and hand them the diff to review: files change directory, and from
+  0.1 shapes, names and versions change too, but nothing a person wrote.
 - **A newer format is refused by name.** If a workspace names a format this
   binary does not read, say so and stop; a newer binary wrote it.
 

@@ -78,6 +78,7 @@ item 29 settled it, and 31 from implementing the calendar hold link.
 | 29 | The origin change alters the commitment projection under intentions/0.1 | adopted with refinements, implemented in v0.15.0, [#29](https://github.com/nodelogicau/intentions/issues/29) |
 | 30 | `habit` joins a 0.2 projection files already carry | adopted, option (a), implemented in v0.16.0, [#32](https://github.com/nodelogicau/intentions/issues/32) |
 | 31 | A hold imported before it was recognised | open, [#36](https://github.com/nodelogicau/intentions/issues/36) |
+| 33 | Pruning an untouched instance that has a retired twin | not yet raised |
 
 ---
 
@@ -991,3 +992,19 @@ by `uid` and, for a recurring event, the occurrence's original start, and
 that an importer never revives a commitment the person retired. Under
 Replacement, say that a commitment whose `origin` is `import` is released
 (its `intention` cleared), not cancelled.
+
+## 33. Pruning an untouched instance that has a retired twin
+
+**The draft says:** on request, migration to `intentions/0.3` deletes an
+instance that is unretired, unplaced, unacknowledged, referred to by nothing,
+and the same as the occurrence its rule yields.
+
+**The problem:** a merge can leave two instances of one occurrence, one retired
+and one not, which validation tolerates. The unretired one may meet every
+condition. Deleting it leaves the retired one standing in for the day, so an
+occasion that was on becomes one that is skipped.
+
+**We decided:** such an instance is kept.
+
+**Proposed text:** add "no retired instance carries the same `occurrence`" to
+the conditions.

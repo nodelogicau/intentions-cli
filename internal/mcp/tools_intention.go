@@ -24,19 +24,19 @@ func (s *Server) registerTools() {
 		Description: "Record what a person means to do: a duration and a window, never a slot. Always tentative; a harness may draft but may not make it firm here (see intention_firm). List first (intention_list) so you edit an existing intention rather than write a second one for the same thing. An intention that is not a terminus should serve one (serves [{id, role: for-the-sake-of}] naming a firm terminus of the subject, or an intention that reaches one); an unserved write is accepted and its result carries a warning under findings. Writes one YAML file for a person to review; results equal `intentions intention add --json`."},
 		s.intentionAdd)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "intention_edit", Annotations: additive,
-		Description: "Edit an intention in place: fill the plan in as it becomes definite. Each field given replaces its own; each window anchor given replaces its own; `clear` removes optional fields. Prose edits leave the version unchanged. Refuses a retired intention, a subject change, a cycle in serves, firm by a harness without policy, and habit: true from you, since holding a recurring intention as habit is the person's act: suggest it after a run of fulfilled instances and give them `intentions intention edit <id> --habit`; habit: false (or clear: [habit]) brings the plan back and is yours to do when they ask. After writing a busy hold to the person's calendar for a placed intention with no parties, record it as external {system, uid}: no policy, version unchanged; refused on an unplaced intention, on one with parties (its hold belongs on its commitment), and for a uid another intention holds. Results equal `intentions intention edit --json`."},
+		Description: "Edit an intention in place, or one occasion of a recurring intention by its address <recurring id>@<date> (moving Saturday's shop to Sunday edits that day only): fill the plan in as it becomes definite. Each field given replaces its own; each window anchor given replaces its own; `clear` removes optional fields. Prose edits leave the version unchanged. Refuses a retired intention, a subject change, a cycle in serves, firm by a harness without policy, and habit: true from you, since holding a recurring intention as habit is the person's act: suggest it after a run of fulfilled instances and give them `intentions intention edit <id> --habit`; habit: false (or clear: [habit]) brings the plan back and is yours to do when they ask. After writing a busy hold to the person's calendar for a placed intention with no parties, record it as external {system, uid}: no policy, version unchanged; refused on an unplaced intention, on one with parties (its hold belongs on its commitment), and for a uid another intention holds. Results equal `intentions intention edit --json`."},
 		s.intentionEdit)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "intention_firm", Annotations: additive,
 		Description: "Set stability to firm. A person's act needs nothing; a harness (you, when this session identifies one) must pass `policy`, a terminus of the subject carrying auto_firm whose terms the intention satisfies, and the file then records firmed_under. Refused otherwise: never firm because the person sounds sure. A terminus is the person's word and grounds nothing until they firm it; no policy applies to one. Only the person firms it: when this client can ask them, calling intention_firm on a tentative terminus puts the question to them in the client's own form, and the firm is written as their act only if they confirm (the result then carries confirmed_by: elicitation); when the refusal names terminus_ask, call that, which shows them a view where they firm it themselves; otherwise give them `intentions intention firm <id>` to run in the CLI. Call it on a terminus only when the person has asked to firm it, never because they sound sure."},
 		s.intentionFirm)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "intention_retire", Annotations: additive,
-		Description: "Append a retirement record: fulfilled, abandoned, or superseded (with superseded_by). Nothing is deleted; the file stays and every reference to it still resolves. A retired intention refuses further edits. A terminus admits abandoned and superseded only, superseded by a terminus of its subject, or by an array of two or more when one self was found to be several (the result then names each dependent left resting on the split: ask the person which successor each is for, and never re-point one yourself); a firm terminus, or a draft the person wrote, is the person's to retire in the CLI, and you may retire only a tentative terminus you drafted. Retiring a terminus that something still rests on is refused: suggest the person supersede it with one or more termini, at least one firm, when the reason has changed, or set it tentative to withdraw it."},
+		Description: "Append a retirement record: fulfilled, abandoned, or superseded (with superseded_by). Retire one occasion of a recurring intention by its address <recurring id>@<date>: abandoned skips that day and no other. Nothing is deleted; the file stays and every reference to it still resolves. A retired intention refuses further edits. A terminus admits abandoned and superseded only, superseded by a terminus of its subject, or by an array of two or more when one self was found to be several (the result then names each dependent left resting on the split: ask the person which successor each is for, and never re-point one yourself); a firm terminus, or a draft the person wrote, is the person's to retire in the CLI, and you may retire only a tentative terminus you drafted. Retiring a terminus that something still rests on is refused: suggest the person supersede it with one or more termini, at least one firm, when the reason has changed, or set it tentative to withdraw it."},
 		s.intentionRetire)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "intention_show", Annotations: readOnly,
-		Description: "One intention with its computed version, resolved serves targets, and current consistency flags. Results equal `intentions intention show --json`."},
+		Description: "One intention, or one occasion of a recurring intention by its address <recurring id>@<date>, with its computed version, resolved serves targets, and current consistency flags. Results equal `intentions intention show --json`."},
 		s.intentionShow)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "intention_list", Annotations: readOnly,
-		Description: "Every intention (active by default), filtered by subject, activity, stability, recurring, placed, unplaced, instances_of, or retired. Call this before intention_add. With external (a uid), the intention holding that calendar event, retired or not: call it before importing an event, and import nothing that matches."},
+		Description: "Every intention (active by default), filtered by subject, activity, stability, recurring, placed, unplaced, instances_of, or retired. Lists only intentions that have files: for what a recurring intention yields call occurrences. Call this before intention_add. With external (a uid), the intention holding that calendar event, retired or not: call it before importing an event, and import nothing that matches."},
 		s.intentionList)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "availability_add", Annotations: additive, InputSchema: requiring[availabilityIn]("subject", "capacity", "window"),
 		Description: "Record capacity: a standing statement that a particular (a person, a room, anything with a URI) has a duration of capacity within a window, optionally for certain activities (conditional), at certain places, recurring by cadence. Capacity is a fact about the person: record what they told you, never what an empty calendar suggests and never to make a resolution succeed. Only for the people this workspace tracks, not for external parties."},
@@ -57,16 +57,19 @@ func (s *Server) registerTools() {
 	s.registerImportTools()
 	s.registerDesireTools()
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "generate", Annotations: additive,
-		Description: "Materialise instances of recurring intentions over a horizon (default resolver.horizon from now). Idempotent on (recurring, occurrence); a retired instance is never regenerated. Use it when the person asks to plan a named period, narrowed with `horizon` and `recurring`; `resolve` already materialises what its own range needs, so creating a recurring intention should not be followed by a generate."},
+		Description: "Only on a workspace older than intentions/0.3, and refused on one that is: occurrences are computed there, and the occurrences tool lists them. Materialise instances of recurring intentions over a horizon (default resolver.horizon from now). Idempotent on (recurring, occurrence); a retired instance is never regenerated. Use it when the person asks to plan a named period, narrowed with `horizon` and `recurring`; `resolve` already materialises what its own range needs, so creating a recurring intention should not be followed by a generate."},
 		s.generate)
+	sdk.AddTool(s.srv, &sdk.Tool{Name: "occurrences", Annotations: readOnly,
+		Description: "What recurring intentions yield over a range (default now to resolver.horizon), computed from each as it stands now, with the id of the instance where something has been done to that occasion. Writes nothing. An occasion has no file until someone acts on it: pass its `address` to select, intention_edit, intention_firm, intention_retire, resolve or intention_show in place of an id. A past range shows what the rule gives now, never a record of what was planned or done. Results equal `intentions occurrences --json`."},
+		s.occurrencesTool)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "resolve", Annotations: additive,
-		Description: "Rank candidate placements for one intention against the availability of its subject and every party: rank 1 displaces nothing, rank 2 only tentative things, rank 3 something firm or accepted; then by preference, then earliest. Chooses nothing. Writes only the instances it generates over its range. A party the workspace holds no availability for constrains no supply and is returned in `presumed`, whose time the placement assumes without evidence; say so when you put the candidates to the person, then call select with their choice."},
+		Description: "Rank candidate placements for one intention against the availability of its subject and every party: rank 1 displaces nothing, rank 2 only tentative things, rank 3 something firm or accepted; then by preference, then earliest. Chooses nothing and writes nothing (before intentions/0.3 it writes the instances it generates over its range). Takes an id or an occurrence address <recurring id>@<date>. A party the workspace holds no availability for constrains no supply and is returned in `presumed`, whose time the placement assumes without evidence; say so when you put the candidates to the person, then call select with their choice."},
 		s.resolveTool)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "select", Annotations: additive,
-		Description: "The recorded act of selection. `candidate` is the person's choice (1-based into the full ranked set). `policy` is the only way a harness selects alone: a terminus of the subject carrying auto_select that covers the intention, and only when a rank-1 candidate exists. Writes the RESOLUTION record, the placement, and a commitment with every party tentative when there are parties. Displaced objects are listed and never changed. `replace` re-resolves a placed intention."},
+		Description: "The recorded act of selection. `candidate` is the person's choice (1-based into the full ranked set). `policy` is the only way a harness selects alone: a terminus of the subject carrying auto_select that covers the intention, and only when a rank-1 candidate exists. Writes the RESOLUTION record, the placement, and a commitment with every party tentative when there are parties. Displaced objects are listed and never changed. Selecting for an occurrence address writes that occasion as an instance, whose id is in the result. `replace` re-resolves a placed intention."},
 		s.selectTool)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "unresolved", Annotations: readOnly,
-		Description: "Every active intention still without a placement and what stands in its way, soonest deadline first: ready (candidate count, best rank), blocked (on a relational target with no placement), no_candidates (the resolver's reason), incomplete (duration or window missing), unresolvable (a serves cycle). A dry resolution; writes nothing. Instances of recurring intentions appear here once something has materialised them. Results equal `intentions unresolved --json`."},
+		Description: "Every active intention still without a placement and what stands in its way, soonest deadline first: ready (candidate count, best rank), blocked (on a relational target with no placement), no_candidates (the resolver's reason), incomplete (duration or window missing), unresolvable (a serves cycle). A dry resolution; writes nothing. Each occasion of a recurring intention within the horizon appears under its address <recurring id>@<date>, which every tool that takes an intention accepts; one nobody acted on leaves the list when its window passes. Results equal `intentions unresolved --json`."},
 		s.unresolvedTool)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "check", Annotations: readOnly,
 		Description: "The consistency check: window-clash, condition-mismatch, location-mismatch, expired-ground, intention-inconsistency, party-declined, cycle. Flags are computed, never stored, never decisions; one already acknowledged against the counterpart's current version is suppressed. Optionally scoped to ids."},
@@ -80,8 +83,8 @@ func (s *Server) registerTools() {
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "validate", Annotations: readOnly,
 		Description: "Check the whole workspace against the format: errors, warnings, info. Results equal `intentions validate --json`; ok is false when any error is found."},
 		s.validateTool)
-	sdk.AddTool(s.srv, &sdk.Tool{Name: "migrate", Annotations: additive,
-		Description: "Move the workspace from intentions/0.1 to intentions/0.2, the person's act: rewrites each commitment's origin shape and the availability field names, recomputes every version, carries every acknowledgement across so nothing lapses, rebuilds the index and rewrites format last. Refused while any intention reaches no firm terminus, naming them. Call with check to report what would change and write nothing; report that to the person and let them run the migration, on a clean checkout, reviewing the diff. Results equal `intentions migrate --json`."},
+	sdk.AddTool(s.srv, &sdk.Tool{Name: "migrate", Annotations: destructive,
+		Description: "Move the workspace to intentions/0.3, the person's act: each file goes to the month its id was minted in, unchanged, and format and the index are rewritten; from 0.1, shapes, names and versions are rewritten first and acknowledgements carried across so nothing lapses. Refused, writing nothing, while an intention reaches no firm terminus (from 0.1), a recurring intention has no start, or an id yields no month, naming them. On a 0.3 workspace it moves files a late merge left at old paths. `prune`, only when the person asks, also deletes instances that say nothing beyond their rule, and needs a call with check first. Call with check to report what would change and write nothing; report that to the person and let them run the migration, on a clean checkout, reviewing the diff. Results equal `intentions migrate --json`."},
 		s.migrateTool)
 	sdk.AddTool(s.srv, &sdk.Tool{Name: "workspace_status", Annotations: readOnly,
 		Description: "The bound workspace: root, default subject, object counts, validate summary, flag count, and, inside a git checkout, workspace files not yet committed (read-only; never runs a git command that writes). It counts but does not list: call check to see the flags and validate to see the problems."},
@@ -118,7 +121,7 @@ type intentionIn struct {
 }
 
 type intentionEditIn struct {
-	ID string `json:"id" jsonschema:"the intention to edit"`
+	ID string `json:"id" jsonschema:"the intention to edit, or an occurrence address <recurring id>@<date>"`
 	intentionIn
 	External *externalIn `json:"external,omitempty" jsonschema:"the calendar hold you wrote for this placed intention with no parties: {system: icalendar|jscalendar, uid}; needs no policy and leaves the version unchanged"`
 	Clear    []string    `json:"clear,omitempty" jsonschema:"optional fields to remove: description, duration, window, calendar, clock, relative, activity, location, parties, serves, cadence, habit, external, preference, auto_select, auto_firm, reference"`
@@ -208,7 +211,11 @@ func (s *Server) apply(in intentionIn, clear []string, o *model.Intention, g *st
 	if in.Serves != nil {
 		refs := make([]model.Ref, 0, len(in.Serves))
 		for _, r := range in.Serves {
-			refs = append(refs, model.Ref{ID: r.ID, Role: r.Role})
+			id, err := g.Refer(r.ID)
+			if err != nil {
+				return err
+			}
+			refs = append(refs, model.Ref{ID: id, Role: r.Role})
 		}
 		o.Serves = model.SortRefs(refs)
 	}
@@ -276,6 +283,14 @@ func attachFindings(out map[string]any, g *store.Graph, o *model.Intention) []qu
 		out["findings"] = fs
 	}
 	return fs
+}
+
+// noteMaterialised says on a write's result that the act wrote an occurrence
+// as an instance, and which address named it.
+func noteMaterialised(out map[string]any, address string) {
+	if address != "" {
+		out["materialised"] = address
+	}
 }
 
 func findingsText(fs []query.Finding) string {
@@ -359,6 +374,7 @@ func (s *Server) intentionAdd(ctx context.Context, req *sdk.CallToolRequest, in 
 	if o.Subject == "" {
 		return errResult(apperr.Refused("subject is required: pass subject, or set defaults.subject in intentions.yaml; this workspace has no default")), nil, nil
 	}
+	g.ActingAs(src, ts)
 	if err := s.apply(in, nil, o, g, s.ws.Config.Context(at)); err != nil {
 		return errResult(err), nil, nil
 	}
@@ -371,7 +387,7 @@ func (s *Server) intentionAdd(ctx context.Context, req *sdk.CallToolRequest, in 
 	if err := checkWrite(g, nil, o, src, in.Policy); err != nil {
 		return errResult(err), nil, nil
 	}
-	if err := s.write(o); err != nil {
+	if err := s.write(g, o); err != nil {
 		return errResult(err), nil, nil
 	}
 	out, err := render.Object(o)
@@ -402,6 +418,11 @@ func (s *Server) intentionEdit(ctx context.Context, req *sdk.CallToolRequest, in
 		return errResult(err), nil, nil
 	}
 	src := s.source(req, in.Source)
+	ts, err := writeTime(in.Timestamp)
+	if err != nil {
+		return errResult(err), nil, nil
+	}
+	g.ActingAs(src, ts)
 	o := *before
 	o.Serves = append([]model.Ref(nil), before.Serves...)
 	if err := s.apply(in.intentionIn, in.Clear, &o, g, s.ws.Config.Context(at)); err != nil {
@@ -422,19 +443,21 @@ func (s *Server) intentionEdit(ctx context.Context, req *sdk.CallToolRequest, in
 	if err := model.CheckAdoptedEdit(g.Commitments(), before, &o); err != nil {
 		return errResult(err), nil, nil
 	}
-	if ps := model.Check(&o); len(ps) > 0 {
+	// An occurrence has no id until it is materialised below, and the write
+	// checks it then.
+	if ps := model.Check(&o); !o.IsDerived() && len(ps) > 0 {
 		return errResult(apperr.Invalid("%s", ps.Error())), nil, nil
 	}
 	if err := checkWrite(g, before, &o, src, in.Policy); err != nil {
 		return errResult(err), nil, nil
 	}
 	prev, _ := projection.Version(before)
-	if ts, err := writeTime(in.Timestamp); err != nil {
+	o.Timestamp = ts
+	address, err := g.Materialise(&o)
+	if err != nil {
 		return errResult(err), nil, nil
-	} else {
-		o.Timestamp = ts
 	}
-	if err := s.write(&o); err != nil {
+	if err := s.write(g, &o); err != nil {
 		return errResult(err), nil, nil
 	}
 	g.Add(&o)
@@ -444,6 +467,7 @@ func (s *Server) intentionEdit(ctx context.Context, req *sdk.CallToolRequest, in
 	}
 	out["previous_version"] = prev
 	out["projection_changed"] = prev != o.Version
+	noteMaterialised(out, address)
 	if in.Policy != "" && o.Stability == "firm" {
 		out["policy"] = in.Policy
 	}
@@ -632,7 +656,12 @@ func (s *Server) writeFirm(g *store.Graph, before *model.Intention, src model.So
 		return errResult(err), nil
 	}
 	o.Timestamp = ts
-	if err := s.write(&o); err != nil {
+	g.ActingAs(src, ts)
+	address, err := g.Materialise(&o)
+	if err != nil {
+		return errResult(err), nil
+	}
+	if err := s.write(g, &o); err != nil {
 		return errResult(err), nil
 	}
 	out, err := render.Object(&o)
@@ -641,6 +670,7 @@ func (s *Server) writeFirm(g *store.Graph, before *model.Intention, src model.So
 	}
 	out["previous_version"] = prev
 	out["source"] = src
+	noteMaterialised(out, address)
 	fs := attachFindings(out, g, &o)
 	return okResult(fmt.Sprintf("Firmed %s (%s -> %s)", o.ID, prev, o.Version) + findingsText(fs)), out
 }
@@ -687,6 +717,12 @@ func (s *Server) retire(req *sdk.CallToolRequest, in retireIn, want model.Type) 
 		return errResult(apperr.Usage("superseded_by on a %s is a single id; only a terminus may be superseded by several", want)), nil, nil
 	}
 	r := model.Retired{Kind: in.Kind, Reason: in.Reason, Source: s.source(req, in.Source), Timestamp: ts}
+	g.ActingAs(r.Source, ts)
+	for i := range succ {
+		if succ[i], err = g.Refer(succ[i]); err != nil {
+			return errResult(err), nil, nil
+		}
+	}
 	r.SetSuccessors(succ)
 	if err := model.CheckRetirement(g, obj, r); err != nil {
 		return errResult(err), nil, nil
@@ -715,7 +751,13 @@ func (s *Server) retire(req *sdk.CallToolRequest, in retireIn, want model.Type) 
 		c.Timestamp = ts
 		updated = &c
 	}
-	if err := s.write(updated); err != nil {
+	address := ""
+	if o, ok := updated.(*model.Intention); ok {
+		if address, err = g.Materialise(o); err != nil {
+			return errResult(err), nil, nil
+		}
+	}
+	if err := s.write(g, updated); err != nil {
 		return errResult(err), nil, nil
 	}
 	out, err := render.Object(updated)
@@ -723,6 +765,7 @@ func (s *Server) retire(req *sdk.CallToolRequest, in retireIn, want model.Type) 
 		return errResult(err), nil, nil
 	}
 	out["previous_version"] = prev
+	noteMaterialised(out, address)
 	out["retired"] = map[string]any{"kind": in.Kind, "superseded_by": r.SupersededByValue(), "reason": in.Reason}
 	var fs []query.Finding
 	if o, ok := updated.(*model.Intention); ok && r.SupersededByList != nil {
@@ -730,7 +773,7 @@ func (s *Server) retire(req *sdk.CallToolRequest, in retireIn, want model.Type) 
 			out["findings"] = fs
 		}
 	}
-	return okResult(fmt.Sprintf("Retired %s as %s", in.ID, in.Kind) + findingsText(fs)), out, nil
+	return okResult(fmt.Sprintf("Retired %s as %s", updated.GetID(), in.Kind) + findingsText(fs)), out, nil
 }
 
 // successorsIn accepts superseded_by as a string or an array of strings,

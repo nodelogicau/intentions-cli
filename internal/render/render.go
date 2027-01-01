@@ -28,14 +28,25 @@ func Object(obj model.Object) (map[string]any, error) {
 	out := map[string]any{
 		"id":      obj.GetID(),
 		"type":    string(obj.GetType()),
-		"path":    store.RelPath(obj.GetType(), obj.GetID()),
+		"path":    store.RelPath(obj.Format(), obj.GetType(), obj.GetID()),
 		"version": v,
 		"object":  m,
+	}
+	if in, ok := obj.(*model.Intention); ok && in.IsDerived() {
+		// Computed from the cadence: an address for an id, and no file.
+		delete(out, "path")
+		out["derived"] = true
 	}
 	if cached := obj.CachedVersion(); cached != "" && cached != v {
 		out["version_cached"] = cached
 	}
 	return out, nil
+}
+
+// Migration is the shape of a migrate result.
+func Migration(p store.Plan, check bool) map[string]any {
+	return map[string]any{"format_before": p.FormatBefore, "format_after": p.FormatAfter, "objects": p.Objects, "acknowledgements": p.Acknowledgements,
+		"rewritten": p.Rewritten(), "moved": p.Moved, "pruned": p.Pruned, "instances_kept": p.Kept, "version_controlled": p.VersionControlled, "applied": p.Applied, "check": check}
 }
 
 // Resolution is the shape of a resolve result.
@@ -67,6 +78,9 @@ func Selection(sel resolve.Selection, res resolve.Result, flags []consistency.Fl
 	recMap, _ := model.ToMap(sel.Resolution)
 	inMap, _ := model.ToMap(sel.Intention)
 	out := map[string]any{"resolution": recMap, "intention": inMap, "candidate": sel.Candidate, "candidates_considered": res.Considered, "flags": flags}
+	if sel.Materialised != "" {
+		out["materialised"] = sel.Materialised
+	}
 	if sel.Commitment != nil {
 		cm, _ := model.ToMap(sel.Commitment)
 		out["commitment"] = cm

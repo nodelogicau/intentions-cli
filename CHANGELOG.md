@@ -5,6 +5,49 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+This release writes `intentions/0.3`
+([#33](https://github.com/nodelogicau/intentions-cli/issues/33)). A 0.1 or 0.2
+workspace works as before until you run `intentions migrate`. Older binaries
+refuse a 0.3 workspace, so upgrade every binary that shares one, hosted MCP
+servers included, before migrating it. Re-run `intentions skill install` after
+upgrading.
+
+### Added
+
+- **Occurrences are computed, not written.** In a 0.3 workspace a recurring
+  intention is one file, and its occurrences are worked out when something reads
+  them. Each has an address, `<recurring id>@<date>`, that every verb and tool
+  taking an intention accepts. The first act on one writes it as an instance and
+  returns its id, with `materialised` naming the address.
+- **`occurrences`**, as a verb, an MCP tool and `/api/v1/occurrences`: what
+  recurring intentions yield over a range, with the instance where there is one.
+- **`migrate --prune`** deletes generated instances that say nothing beyond
+  their rule. They are listed first. Over MCP it takes an earlier call with
+  `check`.
+- **Findings:** `misplaced_file`, `duplicate_file`, `id_no_month` and
+  `cadence_open_start` are errors, and `occurrence_not_yielded` is info.
+
+### Changed
+
+- **`init` writes `intentions/0.3`, and files are kept by month** at
+  `<type>/<YYYY-MM>/<id>.yaml`, the UTC month the id was minted in.
+- **`migrate` moves a workspace to 0.3**, from 0.1 in one act, and moves
+  misplaced files on a 0.3 workspace. Its result gains `moved`, `pruned`,
+  `instances_kept` and `version_controlled`. The MCP tool is now annotated as
+  destructive, since it can delete.
+- **`generate` is refused in a 0.3 workspace**, and `resolve` and `select` write
+  no instances there.
+- A recurring intention needs a start date in a 0.3 workspace.
+
+### Fixed
+
+- **A cadence with an interval keeps its rhythm.** `FREQ=WEEKLY;INTERVAL=2` was
+  restarted at the day it was asked about, so `generate` could write instances
+  in the off weeks as well, and a fortnightly availability could offer the wrong
+  week. It now counts from the start of the window, in every format. Instances
+  already written in an off week stay; after migrating, `validate` lists them as
+  `occurrence_not_yielded`.
+
 ### Documentation
 
 - **Claude on the web can firm a terminus over HTTP.** Over a remote connector,

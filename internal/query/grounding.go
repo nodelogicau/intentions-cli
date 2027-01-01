@@ -72,7 +72,7 @@ func RefuseUnserved(g *store.Graph, o *model.Intention) error {
 	}
 	for _, f := range WriteFindings(g, o) {
 		if f.Code == "unserved" {
-			return &model.Refusal{Rule: "unserved", Message: f.Message + " (under " + model.Format02 + " an unserved intention is refused; a 0.1 workspace only warns)"}
+			return &model.Refusal{Rule: "unserved", Message: f.Message + " (from " + model.Format02 + " on an unserved intention is refused; a 0.1 workspace only warns)"}
 		}
 	}
 	return nil

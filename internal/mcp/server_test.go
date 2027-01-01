@@ -204,7 +204,7 @@ func TestInstructionsPromptAndTools(t *testing.T) {
 	for _, tl := range tools.Tools {
 		names[tl.Name] = tl
 	}
-	want := []string{"workspace_status", "desire_add", "desire_edit", "desire_adopt", "desire_retire", "desire_show", "desire_list", "intention_add", "intention_edit", "intention_firm", "intention_retire", "intention_show", "intention_list", "availability_add", "availability_renew", "availability_supersede", "availability_retire", "availability_list", "commitment_import", "commitment_adopt", "commitment_accept", "commitment_decline", "commitment_cancel", "commitment_show", "commitment_list", "generate", "resolve", "select", "unresolved", "check", "acknowledge", "bounds", "validate", "migrate", "terminus_ask"}
+	want := []string{"workspace_status", "desire_add", "desire_edit", "desire_adopt", "desire_retire", "desire_show", "desire_list", "intention_add", "intention_edit", "intention_firm", "intention_retire", "intention_show", "intention_list", "availability_add", "availability_renew", "availability_supersede", "availability_retire", "availability_list", "commitment_import", "commitment_adopt", "commitment_accept", "commitment_decline", "commitment_cancel", "commitment_show", "commitment_list", "occurrences", "generate", "resolve", "select", "unresolved", "check", "acknowledge", "bounds", "validate", "migrate", "terminus_ask"}
 	if len(names) != len(want) {
 		t.Errorf("%d tools, want %d", len(names), len(want))
 	}
@@ -723,13 +723,13 @@ func TestMigrateAndZeroTwoOverMCP(t *testing.T) {
 		t.Error("check wrote")
 	}
 	m := h.ok("migrate", map[string]any{})
-	if m["applied"] != true || !strings.Contains(h.file("intentions.yaml"), "intentions/0.2") {
+	if m["applied"] != true || !strings.Contains(h.file("intentions.yaml"), "intentions/0.3") {
 		t.Errorf("migrate: %v", m)
 	}
 	// Under 0.2 an unserved write is refused and the availability keys are the new ones.
 	h.fail("intention_add", map[string]any{"title": "Bare", "duration": "PT1H", "window": map[string]any{"calendar": "2026-W40"}}, "refused")
 	a := h.ok("availability_add", map[string]any{"subject": ada, "capacity": "PT2H", "window": map[string]any{"calendar": "2026-W40"}, "activities": []string{"deep-work"}})
-	if !strings.Contains(h.file("availability/"+str(a, "id")+".yaml"), "capacity: PT2H") {
+	if !strings.Contains(h.file(str(a, "path")), "capacity: PT2H") {
 		t.Error("availability not written under 0.2")
 	}
 	h.rejected("availability_add", map[string]any{"subject": ada, "window": map[string]any{"calendar": "2026-W41"}}, "capacity")
@@ -887,5 +887,78 @@ func TestSplitTerminusOverMCP(t *testing.T) {
 	h.ok("intention_retire", map[string]any{"id": w, "kind": "superseded", "superseded_by": []any{u}})
 	if !strings.Contains(h.file("intentions/"+w+".yaml"), "superseded_by: "+u+"\n") {
 		t.Errorf("one-element array:\n%s", h.file("intentions/"+w+".yaml"))
+	}
+}
+
+func TestOccurrencesOverMCP(t *testing.T) {
+	harnessFormat = model.Format03
+	h := newHarness(t, "claude-ai", Options{})
+	harnessFormat = model.Format01
+	term := str(h.ok("intention_add", map[string]any{"title": "being someone who writes"}), "id")
+	h.firm(term)
+	at := "2026-09-14T00:00:00Z"
+	h.ok("availability_add", map[string]any{"subject": ada, "capacity": "PT3H", "window": map[string]any{"calendar": "2026-09/2026-12", "clock": "09:00/12:00"}, "cadence": "FREQ=WEEKLY;BYDAY=TU"})
+	rec := str(h.ok("intention_add", map[string]any{"title": "Pages", "duration": "PT1H", "window": map[string]any{"calendar": "2026-09-01/2026-12"}, "cadence": "FREQ=WEEKLY;BYDAY=TU",
+		"serves": []map[string]any{{"id": term, "role": "for-the-sake-of"}}}), "id")
+	files := func() int {
+		g, err := h.ws.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(g.Order)
+	}
+	n := files()
+	o := h.ok("occurrences", map[string]any{"now": at, "from": "2026-09-15", "to": "2026-09-30", "recurring": []string{rec}})
+	if len(list(o, "occurrences")) != 3 || len(list(h.ok("unresolved", map[string]any{"now": at}), "entries")) < 4 {
+		t.Errorf("occurrences: %v", o)
+	}
+	h.ok("resolve", map[string]any{"id": rec + "@2026-09-22", "now": at})
+	h.ok("intention_show", map[string]any{"id": rec + "@2026-09-22", "now": at})
+	h.ok("bounds", map[string]any{"id": rec + "@2026-09-22"})
+	h.fail("generate", map[string]any{"now": at}, "refused")
+	h.fail("intention_firm", map[string]any{"id": rec + "@2026-09-22"}, "refused")
+	h.fail("intention_edit", map[string]any{"id": rec + "@2026-09-23", "title": "x"}, "refused")
+	if files() != n {
+		t.Fatal("a read or a refusal wrote")
+	}
+	s := h.ok("select", map[string]any{"id": rec + "@2026-09-22", "candidate": 1, "now": at})
+	id := str(s["intention"].(map[string]any), "id")
+	if strings.Contains(id, "@") || s["materialised"] != rec+"@2026-09-22" {
+		t.Errorf("select: %v", s)
+	}
+	r := h.ok("intention_retire", map[string]any{"id": rec + "@2026-09-29", "kind": "abandoned"})
+	e := h.ok("intention_edit", map[string]any{"id": rec + "@2026-10-06", "window": map[string]any{"calendar": "2026-10-07"}})
+	a := h.ok("intention_add", map[string]any{"title": "Type up", "duration": "PT1H", "window": map[string]any{"calendar": "2026-10", "relative": map[string]any{"target": rec + "@2026-10-13", "relation": "FINISHTOSTART"}},
+		"serves": []map[string]any{{"id": term, "role": "for-the-sake-of"}}})
+	if files() != n+6 { // four instances, a resolution, and the new intention
+		t.Errorf("files: %d, was %d", files(), n)
+	}
+	for _, x := range []map[string]any{r, e, a} {
+		if strings.Contains(str(x, "id"), "@") || strings.Contains(h.file(str(x, "path")), "@2026") {
+			t.Errorf("an address reached a file: %v", x)
+		}
+	}
+	if v := h.ok("validate", map[string]any{}); v["ok"] != true {
+		t.Errorf("validate: %v", v)
+	}
+}
+
+func TestPruneNeedsItsListOverMCP(t *testing.T) {
+	harnessFormat = model.Format02
+	h := newHarness(t, "claude-ai", Options{})
+	harnessFormat = model.Format01
+	term := str(h.ok("intention_add", map[string]any{"title": "being someone who writes"}), "id")
+	h.firm(term)
+	h.ok("intention_add", map[string]any{"title": "Pages", "duration": "PT1H", "window": map[string]any{"calendar": "2026-09-01/2026-12"}, "cadence": "FREQ=WEEKLY;BYDAY=TU",
+		"serves": []map[string]any{{"id": term, "role": "for-the-sake-of"}}})
+	h.ok("generate", map[string]any{"now": "2026-09-14T00:00:00Z"})
+	h.fail("migrate", map[string]any{"prune": true}, "refused")
+	if !strings.Contains(h.file("intentions.yaml"), model.Format02) {
+		t.Fatal("a refused prune migrated")
+	}
+	c := h.ok("migrate", map[string]any{"prune": true, "check": true})
+	m := h.ok("migrate", map[string]any{"prune": true})
+	if len(list(c, "pruned")) < 4 || len(list(m, "pruned")) != len(list(c, "pruned")) || m["applied"] != true {
+		t.Errorf("prune: %v", m)
 	}
 }

@@ -9,26 +9,39 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/nodelogicau/intentions-cli/internal/apperr"
 	"github.com/nodelogicau/intentions-cli/internal/consistency"
 	"github.com/nodelogicau/intentions-cli/internal/query"
+	"github.com/nodelogicau/intentions-cli/internal/render"
 	"github.com/nodelogicau/intentions-cli/internal/resolve"
+	"github.com/nodelogicau/intentions-cli/internal/store"
 )
 
 type emptyIn struct{}
 
 type migrateIn struct {
 	Check bool `json:"check,omitempty" jsonschema:"report what would change and write nothing"`
+	Prune bool `json:"prune,omitempty" jsonschema:"also delete instances that say nothing beyond their rule, only when the person asks; call with check first and show them the list, or it is refused"`
 }
 
 func (s *Server) migrateTool(ctx context.Context, req *sdk.CallToolRequest, in migrateIn) (*sdk.CallToolResult, any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	plan, err := s.ws.Migrate(in.Check)
+	plan, err := s.ws.Migrate(store.MigrateOptions{Check: in.Check, Prune: in.Prune, Listed: func(p store.Plan) error {
+		// A tool has one result, so the list comes from an earlier call.
+		if s.pruneListed != p.PruneList() {
+			return apperr.Refused("%d instance(s) would be deleted and have not been listed, or the list has changed; call migrate with check and prune, show the person the list, then call it again", len(p.Pruned))
+		}
+		return nil
+	}})
 	if err != nil {
 		return errResult(err), nil, nil
 	}
-	out := map[string]any{"format_before": plan.FormatBefore, "format_after": plan.FormatAfter, "objects": plan.Objects, "acknowledgements": plan.Acknowledgements, "rewritten": plan.Rewritten(), "applied": plan.Applied, "check": in.Check}
-	return okResult(strings.TrimSpace(plan.String())), out, nil
+	s.pruneListed = ""
+	if in.Check && in.Prune {
+		s.pruneListed = plan.PruneList()
+	}
+	return okResult(strings.TrimSpace(plan.String())), render.Migration(plan, in.Check), nil
 }
 
 func (s *Server) validateTool(ctx context.Context, req *sdk.CallToolRequest, _ emptyIn) (*sdk.CallToolResult, any, error) {

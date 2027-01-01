@@ -172,7 +172,7 @@ func (s *Server) desireAdd(ctx context.Context, req *sdk.CallToolRequest, in des
 	if err := model.CheckDesireServes(g, o); err != nil {
 		return errResult(err), nil, nil
 	}
-	if err := s.write(o); err != nil {
+	if err := s.write(g, o); err != nil {
 		return errResult(err), nil, nil
 	}
 	out, err := render.Object(o)
@@ -214,7 +214,7 @@ func (s *Server) desireEdit(ctx context.Context, req *sdk.CallToolRequest, in de
 	} else {
 		o.Timestamp = ts
 	}
-	if err := s.write(&o); err != nil {
+	if err := s.write(g, &o); err != nil {
 		return errResult(err), nil, nil
 	}
 	out, err := render.Object(&o)
@@ -255,6 +255,7 @@ func (s *Server) desireAdopt(ctx context.Context, req *sdk.CallToolRequest, in a
 			return errResult(err), nil, nil
 		}
 	}
+	g.ActingAs(src, ts)
 	win, err := window(in.Window, nil, s.ws.Config.Context(at), g)
 	if err != nil {
 		return errResult(err), nil, nil
@@ -270,14 +271,14 @@ func (s *Server) desireAdopt(ctx context.Context, req *sdk.CallToolRequest, in a
 		return errResult(err), nil, nil
 	}
 	// The intention first: it is the record of the adoption.
-	if err := s.write(o); err != nil {
+	if err := s.write(g, o); err != nil {
 		return errResult(err), nil, nil
 	}
 	g.Add(o)
 	retired := *d
 	retired.Retired = &r
 	retired.Timestamp = ts
-	if err := s.write(&retired); err != nil {
+	if err := s.write(g, &retired); err != nil {
 		return errResult(err), nil, nil
 	}
 	inOut, err := render.Object(o)

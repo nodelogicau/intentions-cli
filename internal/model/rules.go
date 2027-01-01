@@ -195,7 +195,7 @@ func (c *checker) intention(o *Intention) {
 	}
 	c.refs("serves", o.Serves)
 	if o.Occurrence != "" && o.InstanceOf() == "" {
-		c.add("invalid", "occurrence", "occurrence is admitted only on a generated instance carrying an instance-of reference")
+		c.add("invalid", "occurrence", "occurrence is admitted only on an instance carrying an instance-of reference")
 	}
 	c.enum("preference", o.Preference, Preferences, false)
 	c.policy("auto_select", o.AutoSelect)
@@ -218,11 +218,14 @@ func (c *checker) intention(o *Intention) {
 	if o.Stability == "firm" && o.Source.Harness != "" && o.FirmedUnder == "" {
 		c.add("harness_firm", "firmed_under", "stability is firm and the source carries harness %q but no firmed_under names the policy; a harness may not firm without one", o.Source.Harness)
 	}
+	if Derives(o.Format()) && o.Cadence != nil && o.Retired == nil && o.Window != nil && o.Window.Calendar != nil && o.Window.Calendar.OpenStart() {
+		c.add("cadence_open_start", "window.calendar", "a recurring intention needs a start under %s, or its occurrences would depend on when they are computed; give the window a start date, such as 2026-09-19/..", Format03)
+	}
 	if o.Habit && o.Cadence == nil {
 		c.add("habit_not_recurring", "habit", "habit is admitted only on a recurring intention, one carrying a cadence; clear it with --clear-habit")
 	}
 	if o.Habit && o.Format() == Format01 {
-		c.add("habit_format", "habit", "habit is admitted only under %s, and this workspace is %s; the person moves it with `intentions migrate`, and until then habit has no effect; or clear it with --clear-habit", Format02, Format01)
+		c.add("habit_format", "habit", "habit is admitted from %s on, and this workspace is %s; the person moves it with `intentions migrate`, and until then habit has no effect; or clear it with --clear-habit", Format02, Format01)
 	}
 	if o.External != nil {
 		c.external(o.External)

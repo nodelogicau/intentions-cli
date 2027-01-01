@@ -36,7 +36,7 @@ func EntryFor(obj model.Object) Entry {
 		ID:      obj.GetID(),
 		Type:    string(obj.GetType()),
 		Subject: obj.SubjectURI(),
-		Path:    RelPath(obj.GetType(), obj.GetID()),
+		Path:    RelPath(obj.Format(), obj.GetType(), obj.GetID()),
 		Version: projection.MustVersion(obj),
 		Refs:    obj.Refs(),
 	}
@@ -70,7 +70,14 @@ func Rebuild(g *Graph) *Index {
 	// An object with value-level problems still gets an entry so the index
 	// stays complete; its version reflects what parsed.
 	for _, id := range g.Order {
-		ix.Entries = append(ix.Entries, EntryFor(g.Objects[id]))
+		if in, ok := g.Objects[id].(*model.Intention); ok && in.IsDerived() {
+			continue // no file, no entry
+		}
+		e := EntryFor(g.Objects[id])
+		if ld := g.Loaded[id]; ld != nil && model.Derives(g.Format) {
+			e.Path = ld.Path // where a misplaced file is, until migrate moves it
+		}
+		ix.Entries = append(ix.Entries, e)
 	}
 	return ix
 }

@@ -41,6 +41,9 @@ var Fields = map[string]map[model.Type][]string{
 	},
 }
 
+// intentions/0.3 changes no projection, so versions compare across the two.
+func init() { Fields[model.Format03] = Fields[model.Format02] }
+
 // Algorithm is the only hash this format version admits.
 const Algorithm = "sha256"
 

@@ -2,14 +2,17 @@ package store
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/nodelogicau/intentions-cli/internal/apperr"
 	"github.com/nodelogicau/intentions-cli/internal/model"
 	"github.com/nodelogicau/intentions-cli/internal/projection"
+	"github.com/nodelogicau/intentions-cli/internal/temporal"
 )
 
 // Resolution records how a workspace was found.
@@ -221,24 +224,81 @@ func WritePointer(dir, target string) (string, error) {
 	return p, nil
 }
 
-// Path returns the absolute path of an object file.
+// Path returns the absolute path of an object file in the workspace's layout.
 func (w *Workspace) Path(t model.Type, id string) string {
-	return filepath.Join(w.Root, t.Dir(), id+".yaml")
+	return filepath.Join(w.Root, filepath.FromSlash(RelPath(w.Config.Format, t, id)))
 }
 
-// RelPath returns the workspace-relative path of an object file, with
-// forward slashes.
-func RelPath(t model.Type, id string) string {
-	return t.Dir() + "/" + id + ".yaml"
+// RelPath returns the workspace-relative path of an object file under a
+// format, with forward slashes: in its type directory, and from
+// intentions/0.3 in the month its id was minted in. The path comes from the
+// id alone, so no edit moves a file. An id with no month has no place in the
+// 0.3 layout; validation reports it, and it is given its flat path here.
+func RelPath(format string, t model.Type, id string) string {
+	if model.Derives(format) {
+		if m, ok := model.MonthOf(id); ok {
+			return t.Dir() + "/" + m + "/" + id + ".yaml"
+		}
+	}
+	return flatPath(t, id)
 }
 
-// ReadObject reads one object by id.
+func flatPath(t model.Type, id string) string { return t.Dir() + "/" + id + ".yaml" }
+
+// strays lists the files an id has other than at its derived path, which a
+// branch cut before migration can leave under intentions/0.3.
+func (w *Workspace) strays(t model.Type, id string) []string {
+	if !model.Derives(w.Config.Format) || !model.ValidID(id) {
+		return nil
+	}
+	dir := filepath.Join(w.Root, t.Dir())
+	var out []string
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if p != dir && strings.HasPrefix(d.Name(), ".") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.Name() == id+".yaml" && p != w.Path(t, id) {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out
+}
+
+// ReadObject reads one object by id, or computes the occurrence an address
+// names.
 func (w *Workspace) ReadObject(id string) (model.Object, model.Problems, error) {
+	if _, _, ok := model.SplitAddress(id); ok {
+		g, err := w.Load()
+		if err != nil {
+			return nil, nil, err
+		}
+		in, err := g.Occurrence(id)
+		if err != nil {
+			return nil, nil, err
+		}
+		return in, nil, nil
+	}
 	t, ok := model.TypeOfID(id)
 	if !ok {
 		return nil, nil, apperr.NotFound("%q is not an identifier", id)
 	}
 	data, err := os.ReadFile(w.Path(t, id))
+	if os.IsNotExist(err) {
+		switch stray := w.strays(t, id); len(stray) {
+		case 0:
+		case 1:
+			data, err = os.ReadFile(stray[0])
+		default:
+			return nil, nil, apperr.Runtime(fmt.Errorf("%s has %d files and none is at the path its id derives; keep one (`intentions validate` names them)", id, len(stray)))
+		}
+	}
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil, apperr.NotFound("%s does not exist", id)
@@ -247,7 +307,7 @@ func (w *Workspace) ReadObject(id string) (model.Object, model.Problems, error) 
 	}
 	obj, probs, err := model.Decode(data, t)
 	if err != nil {
-		return nil, nil, apperr.Runtime(fmt.Errorf("%s: %v", RelPath(t, id), err))
+		return nil, nil, apperr.Runtime(fmt.Errorf("%s: %v", RelPath(w.Config.Format, t, id), err))
 	}
 	obj.SetFormat(w.Config.Format)
 	return obj, probs, nil
@@ -259,6 +319,9 @@ func (w *Workspace) WriteObject(obj model.Object) error {
 	// An object is written in its workspace's format, whatever it was built
 	// as: a new object in a 0.1 workspace is a 0.1 object.
 	obj.SetFormat(w.Config.Format)
+	if in, ok := obj.(*model.Intention); ok && in.IsDerived() {
+		return fmt.Errorf("internal: %s is an occurrence address and cannot be written", in.ID)
+	}
 	if _, err := projection.Stamp(obj); err != nil {
 		return err
 	}
@@ -267,11 +330,26 @@ func (w *Workspace) WriteObject(obj model.Object) error {
 		return err
 	}
 	path := w.Path(obj.GetType(), obj.GetID())
+	// A misplaced file moves to its own path when it is next written, so a
+	// write never leaves two. One that already has a copy there is left for
+	// the person, since the two may differ.
+	var stray []string
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		stray = w.strays(obj.GetType(), obj.GetID())
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	if err := atomicWrite(path, data); err != nil {
 		return err
+	}
+	for _, p := range stray {
+		if p == path {
+			continue
+		}
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
 	idx, err := w.ReadIndex()
 	if err != nil {
@@ -320,6 +398,16 @@ type FileProblem struct {
 	Err  string `json:"error"`
 }
 
+// Misplaced is an object file that is not at the path its id derives under
+// intentions/0.3. It is still read, unless the same id also has a file at the
+// right path, in which case that one is.
+type Misplaced struct {
+	ID   string
+	Path string
+	Want string // empty when the id derives no month
+	Used bool   // whether this is the file the object was read from
+}
+
 // Loaded is one object with where it came from and what was wrong with it.
 type Loaded struct {
 	Object   model.Object
@@ -335,8 +423,14 @@ type Graph struct {
 	Loaded     map[string]*Loaded
 	Order      []string // ids sorted
 	Unreadable []FileProblem
-	inbound    map[string][]model.Inbound
-	referrers  map[string][]string
+	Misplaced  []Misplaced
+	// Ctx is the workspace's resolver context with no now: what a cadence
+	// needs to be expanded.
+	Ctx       temporal.Context
+	act       act
+	pending   []*model.Intention // instances a reference needs, written with the object that refers to them
+	inbound   map[string][]model.Inbound
+	referrers map[string][]string
 }
 
 // Get implements model.Graph.
@@ -418,8 +512,12 @@ func (g *Graph) Instances(recurring string) []*model.Intention {
 	return out
 }
 
-// Add registers an object (used by write paths to check a proposed state).
+// Add registers an object (used by write paths to check a proposed state). An
+// instance replaces the derived occurrence it stands in for.
 func (g *Graph) Add(obj model.Object) {
+	if in, ok := obj.(*model.Intention); ok && in.Occurrence != "" && !in.IsDerived() {
+		g.drop(model.Address(in.InstanceOf(), in.Occurrence))
+	}
 	if _, exists := g.Objects[obj.GetID()]; !exists {
 		g.Order = append(g.Order, obj.GetID())
 		sort.Strings(g.Order)
@@ -449,50 +547,142 @@ func (g *Graph) index() {
 	}
 }
 
-// Load reads every object file in the four type directories. Files that do
+// drop forgets an object, for a derived occurrence whose instance now exists.
+func (g *Graph) drop(id string) {
+	if _, ok := g.Objects[id]; !ok {
+		return
+	}
+	delete(g.Objects, id)
+	for i, x := range g.Order {
+		if x == id {
+			g.Order = append(g.Order[:i:i], g.Order[i+1:]...)
+			break
+		}
+	}
+}
+
+// Load reads every object file in the type directories. Files that do
 // not parse are recorded in Unreadable rather than aborting the load; files
 // whose id disagrees with their name are loaded under the file's id so that
 // validation can report the mismatch.
 func (w *Workspace) Load() (*Graph, error) {
-	g := &Graph{Format: w.Config.Format, Objects: map[string]model.Object{}, Loaded: map[string]*Loaded{}}
+	return w.loadAs(w.Config.Format)
+}
+
+// loadAs reads the workspace under a format's layout and rules, which
+// migration uses to see where an interrupted run got to.
+func (w *Workspace) loadAs(format string) (*Graph, error) {
+	g := &Graph{Format: format, Ctx: w.Config.Context(time.Time{}), Objects: map[string]model.Object{}, Loaded: map[string]*Loaded{}}
 	for _, t := range model.Types {
-		dir := filepath.Join(w.Root, t.Dir())
-		entries, err := os.ReadDir(dir)
+		files, err := w.objectFiles(format, t)
 		if err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
 			return nil, err
 		}
-		for _, e := range entries {
-			name := e.Name()
-			if e.IsDir() || !strings.HasSuffix(name, ".yaml") || strings.HasPrefix(name, ".") {
-				continue
+		byID := map[string][]string{}
+		for _, rel := range files {
+			id := strings.TrimSuffix(filepath.Base(rel), ".yaml")
+			byID[id] = append(byID[id], rel)
+		}
+		ids := make([]string, 0, len(byID))
+		for id := range byID {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for _, id := range ids {
+			rels := byID[id]
+			use := rels[0]
+			if model.Derives(g.Format) {
+				want := RelPath(g.Format, t, id)
+				if _, ok := model.MonthOf(id); !ok {
+					want = ""
+				}
+				at := ""
+				for _, rel := range rels {
+					if rel == want {
+						at = rel
+					}
+				}
+				if at == "" && len(rels) > 1 {
+					sort.Strings(rels)
+					g.Unreadable = append(g.Unreadable, FileProblem{Path: rels[0], ID: id, Err: fmt.Sprintf("%s has files at %s, and none is at the path its id derives; keep one", id, strings.Join(rels, " and "))})
+					continue
+				}
+				if at != "" {
+					use = at
+				}
+				for _, rel := range rels {
+					if rel != want {
+						g.Misplaced = append(g.Misplaced, Misplaced{ID: id, Path: rel, Want: want, Used: rel == use})
+					}
+				}
 			}
-			fileID := strings.TrimSuffix(name, ".yaml")
-			rel := t.Dir() + "/" + name
-			data, err := os.ReadFile(filepath.Join(dir, name))
-			if err != nil {
-				g.Unreadable = append(g.Unreadable, FileProblem{Path: rel, ID: fileID, Err: err.Error()})
-				continue
-			}
-			obj, probs, err := model.Decode(data, t)
-			if err != nil {
-				g.Unreadable = append(g.Unreadable, FileProblem{Path: rel, ID: fileID, Err: err.Error()})
-				continue
-			}
-			obj.SetFormat(w.Config.Format)
-			key := fileID
-			if _, dup := g.Objects[key]; dup {
-				g.Unreadable = append(g.Unreadable, FileProblem{Path: rel, ID: fileID, Err: "duplicate id across directories"})
-				continue
-			}
-			g.Objects[key] = obj
-			g.Loaded[key] = &Loaded{Object: obj, Path: rel, FileID: fileID, Problems: probs}
-			g.Order = append(g.Order, key)
+			w.loadFile(g, t, id, use)
 		}
 	}
 	sort.Strings(g.Order)
+	sort.Slice(g.Unreadable, func(i, j int) bool { return g.Unreadable[i].Path < g.Unreadable[j].Path })
+	sort.Slice(g.Misplaced, func(i, j int) bool { return g.Misplaced[i].Path < g.Misplaced[j].Path })
 	g.index()
 	return g, nil
+}
+
+// objectFiles lists a type's object files, workspace-relative with forward
+// slashes: those directly in its directory, and under intentions/0.3 those
+// anywhere beneath it. The layout is chosen by format, never by looking.
+func (w *Workspace) objectFiles(format string, t model.Type) ([]string, error) {
+	var out []string
+	root := filepath.Join(w.Root, t.Dir())
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if os.IsNotExist(err) && p == root {
+				return fs.SkipAll
+			}
+			return err
+		}
+		if p == root {
+			return nil
+		}
+		hidden := strings.HasPrefix(d.Name(), ".")
+		if d.IsDir() {
+			if hidden || !model.Derives(format) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if hidden || !strings.HasSuffix(d.Name(), ".yaml") {
+			return nil
+		}
+		rel, err := filepath.Rel(w.Root, p)
+		if err != nil {
+			return err
+		}
+		out = append(out, filepath.ToSlash(rel))
+		return nil
+	})
+	return out, err
+}
+
+// loadFile reads one object file into the graph.
+func (w *Workspace) loadFile(g *Graph, t model.Type, fileID, rel string) {
+	bad := func(msg string) {
+		g.Unreadable = append(g.Unreadable, FileProblem{Path: rel, ID: fileID, Err: msg})
+	}
+	data, err := os.ReadFile(filepath.Join(w.Root, filepath.FromSlash(rel)))
+	if err != nil {
+		bad(err.Error())
+		return
+	}
+	obj, probs, err := model.Decode(data, t)
+	if err != nil {
+		bad(err.Error())
+		return
+	}
+	obj.SetFormat(g.Format)
+	if _, dup := g.Objects[fileID]; dup {
+		bad("duplicate id across directories")
+		return
+	}
+	g.Objects[fileID] = obj
+	g.Loaded[fileID] = &Loaded{Object: obj, Path: rel, FileID: fileID, Problems: probs}
+	g.Order = append(g.Order, fileID)
 }

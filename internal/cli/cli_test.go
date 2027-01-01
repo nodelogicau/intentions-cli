@@ -78,12 +78,25 @@ func initWS(t *testing.T, extra ...string) string {
 	// The suite exercises the 0.1 rules and shapes; the 0.2 tests use initWS02.
 	cfgPath := filepath.Join(dir, "intentions.yaml")
 	cfg, _ := os.ReadFile(cfgPath)
-	_ = os.WriteFile(cfgPath, []byte(strings.Replace(string(cfg), "format: "+model.Format02, "format: "+model.Format01, 1)), 0o644)
+	_ = os.WriteFile(cfgPath, []byte(strings.Replace(string(cfg), "format: "+model.Format, "format: "+model.Format01, 1)), 0o644)
 	return dir
 }
 
-// initWS02 is initWS with the format init writes, intentions/0.2.
+// initWS02 is initWS under intentions/0.2, where instances are generated.
 func initWS02(t *testing.T, extra ...string) string {
+	t.Helper()
+	dir := initWS03(t, extra...)
+	cfgPath := filepath.Join(dir, "intentions.yaml")
+	cfg, _ := os.ReadFile(cfgPath)
+	_ = os.WriteFile(cfgPath, []byte(strings.Replace(string(cfg), "format: "+model.Format, "format: "+model.Format02, 1)), 0o644)
+	ixPath := filepath.Join(dir, "index.yaml")
+	ix, _ := os.ReadFile(ixPath)
+	_ = os.WriteFile(ixPath, []byte(strings.Replace(string(ix), model.Format, model.Format02, 1)), 0o644)
+	return dir
+}
+
+// initWS03 is a workspace as init writes it, intentions/0.3.
+func initWS03(t *testing.T, extra ...string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "planning")
 	args := append([]string{"init", dir, "--author", ada, "--subject", ada, "--timezone", "Australia/Melbourne"}, extra...)
@@ -128,7 +141,7 @@ func addIntention(t *testing.T, ws string, args ...string) result {
 func TestJSONContractAndExitCodes(t *testing.T) {
 	ws := initWS(t)
 	r := run(t, ws, "", "version")
-	if r.code != 0 || r.str("format") != "intentions/0.2" || r.stderr != "" {
+	if r.code != 0 || r.str("format") != "intentions/0.3" || r.stderr != "" {
 		t.Errorf("version: %+v", r)
 	}
 	// Failure in JSON mode: stdout empty, stderr one object.
@@ -201,9 +214,9 @@ func TestStdinAndAttribution(t *testing.T) {
 // --- workspace -------------------------------------------------------------
 
 func TestInitAndDiscovery(t *testing.T) {
-	ws := initWS02(t)
+	ws := initWS03(t)
 	cfg := readFile(t, ws, "intentions.yaml")
-	for _, want := range []string{"format: intentions/0.2", "hash: sha256", "timezone: Australia/Melbourne", "default_horizon: P13W", "horizon: P4W", "subject: " + ada, "author: " + ada} {
+	for _, want := range []string{"format: intentions/0.3", "hash: sha256", "timezone: Australia/Melbourne", "default_horizon: P13W", "horizon: P4W", "subject: " + ada, "author: " + ada} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config missing %q", want)
 		}
@@ -2274,13 +2287,13 @@ func TestMigrateToZeroTwo(t *testing.T) {
 	if mig.json["applied"] != true {
 		t.Fatalf("migrate: %v", mig.json)
 	}
-	if !strings.Contains(readFile(t, ws, "intentions.yaml"), "format: intentions/0.2") {
+	if !strings.Contains(readFile(t, ws, "intentions.yaml"), "format: intentions/0.3") {
 		t.Error("format not rewritten")
 	}
-	if f := readFile(t, ws, "availability/"+avlID+".yaml"); !strings.Contains(f, "\ncapacity: PT8H\n") || !strings.Contains(f, "\nactivities:\n") || strings.Contains(f, "conditional") {
+	if f := readFile(t, ws, monthPath(t, avlID)); !strings.Contains(f, "\ncapacity: PT8H\n") || !strings.Contains(f, "\nactivities:\n") || strings.Contains(f, "conditional") {
 		t.Errorf("availability under 0.2:\n%s", f)
 	}
-	if f := readFile(t, ws, "commitments/"+cmtID+".yaml"); !strings.Contains(f, "\norigin: resolution\nresolution: res_") {
+	if f := readFile(t, ws, monthPath(t, cmtID)); !strings.Contains(f, "\norigin: resolution\nresolution: res_") {
 		t.Errorf("commitment under 0.2:\n%s", f)
 	}
 	cv := mustOK(t, run(t, ws, "", "version-of", cmtID), "version-of")
@@ -2299,7 +2312,7 @@ func TestMigrateToZeroTwo(t *testing.T) {
 	if r := run(t, ws, "", "index", "--check"); r.code != 0 {
 		t.Errorf("index drift after migrate: %s", r.stdout)
 	}
-	if !strings.Contains(readFile(t, ws, "index.yaml"), "format: intentions/0.2") {
+	if !strings.Contains(readFile(t, ws, "index.yaml"), "format: intentions/0.3") {
 		t.Error("index format not rewritten")
 	}
 	// Idempotent; writes under 0.2 from now on.
@@ -2316,10 +2329,10 @@ func TestMigrateToZeroTwo(t *testing.T) {
 func TestZeroTwoWorkspace(t *testing.T) {
 	ws := initWS02(t)
 	if !strings.Contains(readFile(t, ws, "intentions.yaml"), "format: intentions/0.2") || !strings.Contains(readFile(t, ws, "index.yaml"), "format: intentions/0.2") {
-		t.Fatal("init did not write 0.2")
+		t.Fatal("the workspace is not 0.2")
 	}
 	v := run(t, "", "", "version")
-	if reads, _ := v.json["reads"].([]any); v.str("format") != "intentions/0.2" || len(reads) != 2 {
+	if reads, _ := v.json["reads"].([]any); v.str("format") != "intentions/0.3" || len(reads) != 3 {
 		t.Errorf("version: %v", v.json)
 	}
 	// An unserved write is refused; a draft terminus and a served intention are fine.
@@ -2349,8 +2362,8 @@ func TestZeroTwoWorkspace(t *testing.T) {
 	}
 	// A newer format is refused by name.
 	cfg := readFile(t, ws, "intentions.yaml")
-	_ = os.WriteFile(filepath.Join(ws, "intentions.yaml"), []byte(strings.Replace(cfg, "intentions/0.2", "intentions/0.3", 1)), 0o644)
-	if r := run(t, ws, "", "validate"); r.code != 2 || !strings.Contains(errMsg(r), "intentions/0.3") || !strings.Contains(errMsg(r), "intentions/0.1") {
+	_ = os.WriteFile(filepath.Join(ws, "intentions.yaml"), []byte(strings.Replace(cfg, "intentions/0.2", "intentions/0.4", 1)), 0o644)
+	if r := run(t, ws, "", "validate"); r.code != 2 || !strings.Contains(errMsg(r), "intentions/0.4") || !strings.Contains(errMsg(r), "intentions/0.1") {
 		t.Errorf("newer format: %d %s", r.code, errMsg(r))
 	}
 }
@@ -2597,13 +2610,14 @@ func TestMigrateBringsAMergedHabitIntoEffect(t *testing.T) {
 		t.Errorf("habit under 0.1 should fail validate: %d", v.code)
 	}
 	mustOK(t, run(t, ws, "", "migrate"), "migrate")
-	after := readFileAt(t, path)
+	after := readFile(t, ws, monthPath(t, rec.str("id")))
 	if !strings.Contains(after, "\nhabit: true\n") || strings.Contains(after, "version: "+rec.str("version")+"\n") {
 		t.Errorf("migrated habit should keep the field and move its version:\n%s", after)
 	}
 	mustOK(t, run(t, ws, "", "validate"), "validate after migrate")
-	if g := mustOK(t, run(t, ws, "", "generate", "--horizon", "P2W", "--now", rnow), "generate"); len(g.json["created"].([]any)) != 0 {
-		t.Errorf("a migrated habit generated: %v", g.json)
+	o := mustOK(t, run(t, ws, "", "occurrences", "--recurring", rec.str("id"), "--now", rnow), "occurrences")
+	if o.json["count"] != 0.0 || !strings.Contains(o.stdout, "held as habit") {
+		t.Errorf("a migrated habit has occurrences: %v", o.json)
 	}
 }
 

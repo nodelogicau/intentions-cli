@@ -8,6 +8,7 @@ import (
 
 	"github.com/nodelogicau/intentions-cli/internal/apperr"
 	"github.com/nodelogicau/intentions-cli/internal/query"
+	"github.com/nodelogicau/intentions-cli/internal/render"
 	"github.com/nodelogicau/intentions-cli/internal/store"
 )
 
@@ -48,33 +49,48 @@ func (a *app) validateCmd() *cobra.Command {
 }
 
 func (a *app) migrateCmd() *cobra.Command {
-	var check bool
+	var check, prune bool
 	cmd := &cobra.Command{
-		Use:   "migrate [--check]",
-		Short: "Move a workspace from intentions/0.1 to intentions/0.2: the person's act, refused while any intention is unserved",
-		Long: `migrate rewrites a 0.1 workspace under 0.2: each commitment's origin as a
+		Use:   "migrate [--check] [--prune]",
+		Short: "Move a workspace to intentions/0.3, or move misplaced files on one that is there: the person's act",
+		Long: `migrate moves a workspace to intentions/0.3: each file goes to the month its
+id was minted in, with its content unchanged, format is rewritten and the index
+rebuilt. It refuses, writing nothing, while a recurring intention has no start
+date, an id yields no month, or an object has two files that differ.
+
+A 0.1 workspace is first rewritten under 0.2: each commitment's origin as a
 plain value with a resolution field, availability's duration as capacity and
-conditional as activities, every version recomputed, every acknowledgement
+conditional as activities, every version recomputed, and every acknowledgement
 whose counterpart changed only by the migration carried across so nothing
-lapses, the index rebuilt, and format rewritten last. Nothing else moves. It
-refuses while any intention reaches no firm terminus, naming them, so the
-walk-up comes first. Run it on a clean checkout and review the diff;
---check reports what would change and writes nothing.`,
+lapses. It refuses while any intention reaches no firm terminus, naming them,
+so the walk-up comes first.
+
+--prune also deletes the instances that say nothing beyond their rule: never
+placed, edited, retired, acknowledged or referred to. Each is computed from the
+cadence again afterwards. They are listed on stderr before any is deleted.
+
+Merge or close open branches first. A branch cut before the migration adds
+files at the old paths when it is merged; run migrate again to move them. Run
+it on a clean checkout and review the diff; --check reports what would change
+and writes nothing.`,
 		Args: cobra.NoArgs,
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
 			ws, err := a.openWorkspace()
 			if err != nil {
 				return err
 			}
-			plan, err := ws.Migrate(check)
+			plan, err := ws.Migrate(store.MigrateOptions{Check: check, Prune: prune, Listed: func(p store.Plan) error {
+				_, err := fmt.Fprintf(a.stderr, "deleting %d instance(s), keeping %d\n%s", len(p.Pruned), p.Kept, p.PruneList())
+				return err
+			}})
 			if err != nil {
 				return err
 			}
-			out := map[string]any{"format_before": plan.FormatBefore, "format_after": plan.FormatAfter, "objects": plan.Objects, "acknowledgements": plan.Acknowledgements, "rewritten": plan.Rewritten(), "applied": plan.Applied, "check": check}
-			return a.emit(out, func(w io.Writer) { fmt.Fprint(w, plan.String()) })
+			return a.emit(render.Migration(plan, check), func(w io.Writer) { fmt.Fprint(w, plan.String()) })
 		}),
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "report what would change and write nothing")
+	cmd.Flags().BoolVar(&prune, "prune", false, "also delete instances that say nothing beyond their rule")
 	return cmd
 }
 

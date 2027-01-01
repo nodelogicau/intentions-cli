@@ -20,6 +20,7 @@ var routes = []route{
 	{"/api/v1/availability", "availability_list", []param{subject, {name: "activities"}, scope, retired, now}},
 	{"/api/v1/commitments", "commitment_list", []param{{name: "party"}, {name: "status"}, {name: "intention"}, {name: "cancelled", kind: boolean}}},
 	{"/api/v1/commitments/{id}", "commitment_show", []param{now}},
+	{"/api/v1/occurrences", "occurrences", []param{{name: "from"}, {name: "to"}, {name: "recurring", repeat: true}, now}},
 	{"/api/v1/unresolved", "unresolved", []param{subject, scope, now}},
 	{"/api/v1/flags", "check", []param{{name: "id", arg: "ids", repeat: true}, scope, now}},
 	{"/api/v1/bounds", "bounds", []param{{name: "id"}, {name: "calendar"}, {name: "clock"}, {name: "timezone"}, {name: "hemisphere"}, now}},

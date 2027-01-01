@@ -76,7 +76,7 @@ func (s *Server) answer(req *sdk.CallToolRequest, in answerIn, status string) (*
 	} else {
 		o.Timestamp = ts
 	}
-	if err := s.write(&o); err != nil {
+	if err := s.write(g, &o); err != nil {
 		return errResult(err), nil, nil
 	}
 	g.Add(&o)
@@ -125,7 +125,7 @@ func (s *Server) commitmentCancel(ctx context.Context, req *sdk.CallToolRequest,
 	o := *c
 	o.Retired = &r
 	o.Timestamp = ts
-	if err := s.write(&o); err != nil {
+	if err := s.write(g, &o); err != nil {
 		return errResult(err), nil, nil
 	}
 	g.Add(&o)
@@ -142,7 +142,7 @@ func (s *Server) commitmentCancel(ctx context.Context, req *sdk.CallToolRequest,
 				freed := *in
 				freed.Placement = nil
 				freed.Timestamp = ts
-				if err := s.write(&freed); err != nil {
+				if err := s.write(g, &freed); err != nil {
 					return errResult(err), nil, nil
 				}
 				g.Add(&freed)

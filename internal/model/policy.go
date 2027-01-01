@@ -264,7 +264,7 @@ func CheckHabit(before, after *Intention, act Source, format string) error {
 		return nil
 	}
 	if format == Format01 {
-		return refuse("habit_format", "habit is admitted only under %s, and this workspace is %s; the person moves it with `intentions migrate` first", Format02, Format01)
+		return refuse("habit_format", "habit is admitted from %s on, and this workspace is %s; the person moves it with `intentions migrate` first", Format02, Format01)
 	}
 	if act.Harness != "" {
 		return refuse("harness_habit", "holding %s as habit is the person's act (an author, no harness), and no policy authorises it; suggest it to the person, who runs `intentions intention edit %s --habit`", after.ID, after.ID)

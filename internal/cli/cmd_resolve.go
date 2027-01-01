@@ -82,7 +82,7 @@ func (a *app) generateCmd() *cobra.Command {
 	var only []string
 	cmd := &cobra.Command{
 		Use:   "generate [--horizon <ISO duration>] [--recurring <id>]...",
-		Short: "Materialise instances of recurring intentions over a horizon; idempotent on (recurring, occurrence)",
+		Short: "Before intentions/0.3: write instances of recurring intentions over a horizon; idempotent on (recurring, occurrence)",
 		Args:  cobra.NoArgs,
 		RunE: a.run(func(cmd *cobra.Command, args []string) error {
 			ws, err := a.openWorkspace()
@@ -146,6 +146,76 @@ func (a *app) generateCmd() *cobra.Command {
 	return cmd
 }
 
+func (a *app) occurrencesCmd() *cobra.Command {
+	var act actFlags
+	var opts resolve.OccurrencesOptions
+	cmd := &cobra.Command{
+		Use:   "occurrences [--from <when>] [--to <when>] [--recurring <id>]...",
+		Short: "What recurring intentions yield over a range, with the instance's id where there is one; writes nothing",
+		Long: `Lists each occurrence computed from its recurring intention's cadence, from
+now over resolver.horizon unless a range is given. --from and --to take an RFC
+3339 time or a calendar expression such as 2026-10 or next-week. An occurrence
+has no file until something is done to it: its address, <recurring id>@<date>,
+is what select, edit, firm, retire and the other verbs accept, and the first
+of those writes it as an instance.
+
+A past range is computed from the cadence as it stands now. It is not a record
+of what was planned then.`,
+		Args: cobra.NoArgs,
+		RunE: a.run(func(cmd *cobra.Command, args []string) error {
+			ws, err := a.openWorkspace()
+			if err != nil {
+				return err
+			}
+			g, err := loadGraph(ws)
+			if err != nil {
+				return err
+			}
+			for _, id := range opts.Only {
+				if _, err := getIntention(g, id); err != nil {
+					return err
+				}
+			}
+			e, err := a.env(ws, g, act, resolverFlags{})
+			if err != nil {
+				return err
+			}
+			entries, skipped, r, err := resolve.Occurrences(e, opts)
+			if err != nil {
+				return err
+			}
+			return a.emit(resolve.OccurrencesResult(entries, skipped, r), func(w io.Writer) {
+				for _, o := range entries {
+					state := "no instance"
+					if o.Instance != "" {
+						state = o.Instance
+						if o.Retired != "" {
+							state += " retired:" + o.Retired
+						}
+						if o.Placement != "" {
+							state += " placed:" + o.Placement
+						}
+					}
+					name := o.Address
+					if name == "" {
+						name = o.Recurring + " " + o.Occurrence
+					}
+					fmt.Fprintf(w, "%s  %s  %s\n", name, oneLine(o.Title, 60), state)
+				}
+				for _, s := range skipped {
+					fmt.Fprintf(w, "No occurrences of %s: %s\n", s.Recurring, s.Reason)
+				}
+				fmt.Fprintf(w, "%d occurrences\n", len(entries))
+			})
+		}),
+	}
+	cmd.Flags().StringVar(&opts.From, "from", "", "start of the range (default now)")
+	cmd.Flags().StringVar(&opts.To, "to", "", "end of the range (default resolver.horizon from now)")
+	cmd.Flags().StringArrayVar(&opts.Only, "recurring", nil, "only this recurring intention (repeatable)")
+	cmd.Flags().StringVar(&act.now, "now", "", "the current time as RFC 3339, for tests (default: $"+EnvNow+", then the clock)")
+	return cmd
+}
+
 func (a *app) resolveCmd() *cobra.Command {
 	var act actFlags
 	var rf resolverFlags
@@ -171,7 +241,7 @@ func (a *app) resolveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			generated, err := a.generateForRange(e, in, act)
+			generated, err := resolve.GenerateForRange(e, in, resolveSource(ws, act))
 			if err != nil {
 				return err
 			}
@@ -190,27 +260,6 @@ func (a *app) resolveCmd() *cobra.Command {
 	addResolverFlags(cmd, &rf)
 	addActFlags(cmd, &act)
 	return cmd
-}
-
-// generateForRange runs generation over the intention's resolution range so
-// instances exist before ranking, as the spec requires.
-func (a *app) generateForRange(e resolve.Env, in *model.Intention, act actFlags) ([]string, error) {
-	generated := []string{}
-	if in.Window == nil {
-		return generated, nil
-	}
-	r, reason := temporal.ResolutionRange(*in.Window, e.Ctx, e.Horizon)
-	if reason != "" {
-		return generated, nil
-	}
-	created, _, err := resolve.Generate(e, resolve.GenerateOptions{Range: r, Source: resolveSource(e.WS, act), Timestamp: e.Ctx.Now})
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range created {
-		generated = append(generated, c.ID)
-	}
-	return generated, nil
 }
 
 func resultMap(res resolve.Result, id string) map[string]any { return render.Resolution(res, id) }
@@ -283,7 +332,7 @@ func (a *app) selectCmd() *cobra.Command {
 				return err
 			}
 			src := resolveSource(ws, act)
-			if _, err := a.generateForRange(e, in, act); err != nil {
+			if _, err := resolve.GenerateForRange(e, in, resolveSource(ws, act)); err != nil {
 				return err
 			}
 			sel, res, err := resolve.Select(e, in, resolve.SelectOptions{Candidate: candidate, Policy: policy, Source: src, Timestamp: ts, Replace: replace, Limit: limit})
@@ -343,10 +392,12 @@ func (a *app) checkCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			for _, id := range args {
-				if _, err := getObject(g, id); err != nil {
+			for i, id := range args {
+				obj, err := getObject(g, id)
+				if err != nil {
 					return err
 				}
+				args[i] = obj.GetID() // an address may name an instance
 			}
 			e, err := a.env(ws, g, act, rf)
 			if err != nil {
@@ -421,6 +472,11 @@ func (a *app) acknowledgeCmd() *cobra.Command {
 					return err
 				}
 				ack.CounterpartVersion = v
+				g.ActingAs(ack.Source, ts)
+				if ack.Counterpart, err = g.Refer(counterpart); err != nil {
+					return err
+				}
+				counterpart = ack.Counterpart
 			} else if kind != consistency.Cycle {
 				// A window-clash against absent supply has no counterpart; any other kind names one.
 				flags, _ := consistency.Check(e, []string{obj.GetID()})
@@ -449,6 +505,19 @@ func (a *app) acknowledgeCmd() *cobra.Command {
 			default:
 				return usageErr("%s is a %s; only intentions and commitments carry acknowledgements", obj.GetID(), obj.GetType())
 			}
+			g.ActingAs(ack.Source, ts)
+			address := ""
+			if in, ok := updated.(*model.Intention); ok {
+				if address, err = g.Materialise(in); err != nil {
+					return err
+				}
+				if ps := model.Check(in); address != "" && len(ps) > 0 {
+					return ps
+				}
+			}
+			if err := ws.WritePending(g); err != nil {
+				return err
+			}
 			if err := ws.WriteObject(updated); err != nil {
 				return err
 			}
@@ -461,6 +530,7 @@ func (a *app) acknowledgeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			noteMaterialised(out, address)
 			out["acknowledgement"] = render.Acknowledgement(ack)
 			out["flags"] = flags
 			return a.emit(out, func(w io.Writer) {
@@ -489,8 +559,10 @@ func (a *app) unresolvedCmd() *cobra.Command {
 		Use:   "unresolved [--subject <uri>]",
 		Short: "Every active intention still without a placement, and what stands in its way; writes nothing",
 		Long: `Lists each unretired intention that has no placement and could take one: not a
-terminus, not a recurring intention (its instances are what get placed, and
-they appear as resolution or generate materialises them). Each entry carries a status from a dry
+terminus, not a recurring intention. Each occurrence of one within the
+horizon is listed by its address, <recurring id>@<date>, which every verb that
+takes an intention accepts; one whose window has passed is not. Before
+intentions/0.3, its written instances are listed instead. Each entry carries a status from a dry
 resolution: ready (with the candidate count and best rank), blocked (on a
 relational target with no placement), no_candidates (with the resolver's
 reason), incomplete (duration or window missing), or unresolvable (a serves
@@ -601,7 +673,7 @@ party is an iTIP reply, which arrives by import.`,
 			} else {
 				o.Timestamp = ts
 			}
-			if err := writeObject(ws, &o); err != nil {
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			g.Add(&o)
@@ -682,7 +754,7 @@ resolution again. The RESOLUTION record is left as history.`,
 			o := *c
 			o.Retired = &r
 			o.Timestamp = ts
-			if err := writeObject(ws, &o); err != nil {
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			g.Add(&o)
@@ -699,7 +771,7 @@ resolution again. The RESOLUTION record is left as history.`,
 						freed := *in
 						freed.Placement = nil
 						freed.Timestamp = ts
-						if err := writeObject(ws, &freed); err != nil {
+						if err := writeObject(ws, g, &freed); err != nil {
 							return err
 						}
 						g.Add(&freed)

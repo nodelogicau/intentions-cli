@@ -171,7 +171,7 @@ func (a *app) desireAddCmd() *cobra.Command {
 			if err := model.CheckDesireServes(g, o); err != nil {
 				return err
 			}
-			if err := writeObject(ws, o); err != nil {
+			if err := writeObject(ws, g, o); err != nil {
 				return err
 			}
 			out, err := objectResult(o)
@@ -229,7 +229,7 @@ func (a *app) desireEditCmd() *cobra.Command {
 			} else {
 				o.Timestamp = ts
 			}
-			if err := writeObject(ws, &o); err != nil {
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			out, err := objectResult(&o)
@@ -291,6 +291,7 @@ func (a *app) desireAdoptCmd() *cobra.Command {
 					return err
 				}
 			}
+			g.ActingAs(src, ts)
 			win, err := applyWindow(cmd, window, nil, ws.Config.Context(now), g)
 			if err != nil {
 				return err
@@ -307,14 +308,14 @@ func (a *app) desireAdoptCmd() *cobra.Command {
 			}
 			// The intention first: it is the record of the adoption. If the
 			// retirement then fails, the desire stays visibly active.
-			if err := writeObject(ws, in); err != nil {
+			if err := writeObject(ws, g, in); err != nil {
 				return err
 			}
 			g.Add(in)
 			retired := *d
 			retired.Retired = &r
 			retired.Timestamp = ts
-			if err := writeObject(ws, &retired); err != nil {
+			if err := writeObject(ws, g, &retired); err != nil {
 				return err
 			}
 			inOut, err := objectResult(in)
@@ -380,7 +381,7 @@ func (a *app) desireRetireCmd() *cobra.Command {
 			o.Retired = &r
 			prev, _ := projection.Version(before)
 			o.Timestamp = ts
-			if err := writeObject(ws, &o); err != nil {
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			out, err := objectResult(&o)

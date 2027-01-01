@@ -18,6 +18,9 @@ type Selection struct {
 	Adopted    *model.Commitment // the import an adoption named the intention on
 	Replaced   *temporal.Placement
 	Candidate  Candidate
+	// Materialised is the address of the occurrence the act wrote as an
+	// instance, when it named one that had no file.
+	Materialised string
 }
 
 // SelectOptions describe the act.
@@ -91,6 +94,19 @@ func Select(e Env, in *model.Intention, opts SelectOptions) (Selection, Result, 
 		offered = d // a ranged duration may have been offered shorter
 	}
 	placement := &temporal.Placement{Start: start, Duration: temporal.DurationSpec{Nominal: offered}, Location: chosen.Location}
+	// The record names the intention by id, so an occurrence becomes an
+	// instance first.
+	if in.IsDerived() {
+		sel.Materialised = in.ID
+		in = model.Materialised(in, opts.Source, opts.Timestamp)
+		if ps := model.Check(in); len(ps) > 0 {
+			return sel, res, ps
+		}
+		if err := e.WS.WriteObject(in); err != nil {
+			return sel, res, err
+		}
+		e.G.Add(in)
+	}
 	considered := res.Considered
 	rec := &model.Resolution{
 		ID: model.MintID(model.TypeResolution), Intention: in.ID, Placement: placement, Selector: selector,
