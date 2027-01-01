@@ -3,9 +3,7 @@
 ## Purpose
 
 Computing a stored window's clock-time bounds and a cadence's occurrences from the resolver context, including week start, hemisphere, timezone transitions and the `bounds` verb.
-
 ## Requirements
-
 ### Requirement: Resolver context
 Bounds SHALL be computed from a resolver context of timezone, hemisphere, and now, taken from `intentions.yaml` and overridable per call. There SHALL be no week start in the context: weeks are ISO weeks, Monday to Sunday, everywhere. Nothing computed SHALL be written to an object file.
 
@@ -70,7 +68,7 @@ Where a clock time does not exist on a local day because of a forward transition
 - **THEN** it runs from 2026-10-04T00:00+10:00 to 2026-10-05T00:00+11:00, which is 23 hours
 
 ### Requirement: Cadence expansion
-Expansion SHALL produce the calendar days a cadence generates within a window's calendar bounds, seeded from the first local day of that anchor's lower bound, or from the start of a caller-supplied horizon when the lower bound is open. `FREQ=WEEKLY` without `BYDAY` SHALL take the seed's weekday. `WKST` SHALL default to `MO` unless the rule states otherwise. The result SHALL be EDTF day granules in order.
+Expansion SHALL produce the calendar days a cadence generates within a window's calendar bounds, seeded from the first local day of that anchor's lower bound, or from the start of a caller-supplied horizon when the lower bound is open. A horizon SHALL NOT move the seed of a rule whose anchor has a start: it only limits the days returned, so `INTERVAL` and `COUNT` count from the anchor whenever they are asked. `FREQ=WEEKLY` without `BYDAY` SHALL take the seed's weekday. `WKST` SHALL default to `MO` unless the rule states otherwise. The result SHALL be EDTF day granules in order.
 
 #### Scenario: Tuesdays in a range
 - **WHEN** `FREQ=WEEKLY;BYDAY=TU` is expanded over `2026-09/2026-10`
@@ -84,6 +82,10 @@ Expansion SHALL produce the calendar days a cadence generates within a window's 
 - **WHEN** `FREQ=MONTHLY` is expanded over `../2026-12` with a horizon starting 2026-09-10
 - **THEN** occurrences fall on the tenth of each month from September
 
+#### Scenario: A horizon does not restart an interval
+- **WHEN** `FREQ=WEEKLY;INTERVAL=2;BYDAY=SA` is expanded over `2026-09-19/..` with a horizon starting 2026-09-28
+- **THEN** the first day is 2026-10-03 and the next 2026-10-17
+
 ### Requirement: Bounds verb
 `intentions bounds <id>` SHALL print the computed bounds of an object's window, and `--calendar`/`--clock` flags SHALL bound an ad hoc window, both honouring `--timezone`, `--hemisphere`, `--now`, `--horizon-start` and `--horizon-end`. There SHALL be no `--week-start`. Nothing SHALL be written.
 
@@ -94,3 +96,4 @@ Expansion SHALL produce the calendar days a cadence generates within a window's 
 #### Scenario: Week start flag gone
 - **WHEN** `intentions bounds --calendar 2026-W36 --week-start sunday` is run
 - **THEN** the command exits with code 2 naming an unknown flag
+
