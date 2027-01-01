@@ -166,6 +166,9 @@ func applyWindow(cmd *cobra.Command, f windowFlags, existing *temporal.Window, c
 		if err != nil {
 			return nil, invalidErr("--relative: %v", err)
 		}
+		if r.Target, err = g.Refer(r.Target); err != nil {
+			return nil, err
+		}
 		target, ok := g.Get(r.Target)
 		if !ok {
 			return nil, refusedErr("--relative: target %s does not exist", r.Target)
@@ -273,8 +276,16 @@ func loadGraph(ws *store.Workspace) (*store.Graph, error) {
 	return g, nil
 }
 
-// getObject fetches one object from the graph by id, typed by prefix.
+// getObject fetches one object from the graph by id, typed by prefix, or what
+// an occurrence address names.
 func getObject(g *store.Graph, id string) (model.Object, error) {
+	if _, _, ok := model.SplitAddress(id); ok {
+		in, err := g.Occurrence(id)
+		if err != nil {
+			return nil, err
+		}
+		return in, nil
+	}
 	if _, ok := model.TypeOfID(id); !ok {
 		return nil, notFoundErr("%q is not an identifier", id)
 	}
@@ -309,7 +320,6 @@ func getAvailability(g *store.Graph, id string) (*model.Availability, error) {
 	return av, nil
 }
 
-// writeObject checks the single-object rules, then writes.
 // actTime is the time an act stamps on the object it rewrites: --timestamp
 // when given, else now. An object's timestamp is the time of its last write.
 func actTime(act actFlags) (time.Time, error) {
@@ -320,9 +330,14 @@ func actTime(act actFlags) (time.Time, error) {
 	return resolveTimestamp(act, now)
 }
 
-func writeObject(ws *store.Workspace, obj model.Object) error {
+// writeObject checks the single-object rules, then writes the object and any
+// instance it refers to.
+func writeObject(ws *store.Workspace, g *store.Graph, obj model.Object) error {
 	if ps := model.Check(obj); len(ps) > 0 {
 		return ps
+	}
+	if err := ws.WritePending(g); err != nil {
+		return err
 	}
 	return ws.WriteObject(obj)
 }

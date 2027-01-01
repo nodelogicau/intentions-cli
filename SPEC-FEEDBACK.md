@@ -78,6 +78,8 @@ item 29 settled it, and 31 from implementing the calendar hold link.
 | 29 | The origin change alters the commitment projection under intentions/0.1 | adopted with refinements, implemented in v0.15.0, [#29](https://github.com/nodelogicau/intentions/issues/29) |
 | 30 | `habit` joins a 0.2 projection files already carry | adopted, option (a), implemented in v0.16.0, [#32](https://github.com/nodelogicau/intentions/issues/32) |
 | 31 | A hold imported before it was recognised | open, [#36](https://github.com/nodelogicau/intentions/issues/36) |
+| 32 | Re-importing an occurrence, and replacing an adopted placement | open, [#52](https://github.com/nodelogicau/intentions/issues/52) |
+| 33 | Pruning an untouched instance that has a retired twin | open, [#53](https://github.com/nodelogicau/intentions/issues/53) |
 
 ---
 
@@ -953,7 +955,7 @@ the commitment is a real event sharing the UID, and a write setting such a
 link is accepted with the warning in its result. The next release reports it
 as `hold_imported` ([#13](https://github.com/nodelogicau/intentions-cli/issues/13)).
 
-## 32. Re-importing an occurrence, and replacing an adopted placement
+## 32. Re-importing an occurrence, and replacing an adopted placement ([#52](https://github.com/nodelogicau/intentions/issues/52))
 
 **The draft says:** since `import-parties-and-solo-events` (nodelogicau/intentions#35),
 "each import of an event SHALL apply this mapping", "a re-import SHALL NOT
@@ -991,3 +993,19 @@ by `uid` and, for a recurring event, the occurrence's original start, and
 that an importer never revives a commitment the person retired. Under
 Replacement, say that a commitment whose `origin` is `import` is released
 (its `intention` cleared), not cancelled.
+
+## 33. Pruning an untouched instance that has a retired twin ([#53](https://github.com/nodelogicau/intentions/issues/53))
+
+**The draft says:** on request, migration to `intentions/0.3` deletes an
+instance that is unretired, unplaced, unacknowledged, referred to by nothing,
+and the same as the occurrence its rule yields.
+
+**The problem:** a merge can leave two instances of one occurrence, one retired
+and one not, which validation tolerates. The unretired one may meet every
+condition. Deleting it leaves the retired one standing in for the day, so an
+occasion that was on becomes one that is skipped.
+
+**We decided:** such an instance is kept.
+
+**Proposed text:** add "no retired instance carries the same `occurrence`" to
+the conditions.

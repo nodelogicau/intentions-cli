@@ -861,6 +861,136 @@
         }
       }
     },
+    "/api/v1/occurrences": {
+      "get": {
+        "operationId": "listOccurrences",
+        "summary": "Occurrences of recurring intentions",
+        "description": "What recurring intentions yield over a range, computed from each as it stands now, with the instance's id where there is one. The occurrences tool.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "RFC 3339, or a calendar expression; default now",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "RFC 3339, or a calendar expression; default resolver.horizon from now",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recurring",
+            "in": "query",
+            "required": false,
+            "description": "Only this recurring intention; repeat for more",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "now",
+            "in": "query",
+            "required": false,
+            "description": "RFC 3339",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The view: the same value as `intentions occurrences --json`.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified: If-None-Match matched the current ETag."
+          },
+          "400": {
+            "description": "usage or invalid: a bad parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized: the bearer token is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden: a tokenless server was addressed by a non-loopback Host.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "method_not_allowed: only GET and HEAD are allowed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "runtime, or another server-side failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/unresolved": {
       "get": {
         "operationId": "listUnresolved",

@@ -139,6 +139,11 @@ func (a *app) applyIntentionFields(cmd *cobra.Command, f intentionFields, o *mod
 		if err != nil {
 			return err
 		}
+		for i := range refs {
+			if refs[i].ID, err = g.Refer(refs[i].ID); err != nil {
+				return err
+			}
+		}
 		o.Serves = model.SortRefs(refs)
 	}
 	if cleared("serves") {
@@ -206,6 +211,14 @@ func (a *app) applyIntentionFields(cmd *cobra.Command, f intentionFields, o *mod
 		o.Reference = ""
 	}
 	return nil
+}
+
+// noteMaterialised says on a write's result that the act wrote an occurrence
+// as an instance, and which address named it.
+func noteMaterialised(out map[string]any, address string) {
+	if address != "" {
+		out["materialised"] = address
+	}
 }
 
 // attachFindings puts what validate would say about the written intention
@@ -310,6 +323,7 @@ func (a *app) intentionAddCmd() *cobra.Command {
 			if o.Subject == "" {
 				return refusedErr("subject is required: pass --subject, or set defaults.subject in intentions.yaml; this workspace has no default")
 			}
+			g.ActingAs(src, ts)
 			if err := a.applyIntentionFields(cmd, f, o, ws, g, ws.Config.Context(now)); err != nil {
 				return err
 			}
@@ -322,7 +336,7 @@ func (a *app) intentionAddCmd() *cobra.Command {
 			if err := checkIntentionWrite(g, nil, o, src, f.policy); err != nil {
 				return err
 			}
-			if err := writeObject(ws, o); err != nil {
+			if err := writeObject(ws, g, o); err != nil {
 				return err
 			}
 			out, err := objectResult(o)
@@ -370,6 +384,11 @@ func (a *app) intentionEditCmd() *cobra.Command {
 				return err
 			}
 			src := resolveSource(ws, act)
+			ts, err := resolveTimestamp(act, now)
+			if err != nil {
+				return err
+			}
+			g.ActingAs(src, ts)
 			o := *before
 			o.Serves = append([]model.Ref(nil), before.Serves...)
 			if err := a.applyIntentionFields(cmd, f, &o, ws, g, ws.Config.Context(now)); err != nil {
@@ -384,19 +403,21 @@ func (a *app) intentionEditCmd() *cobra.Command {
 			if err := model.CheckAdoptedEdit(g.Commitments(), before, &o); err != nil {
 				return err
 			}
-			if ps := model.Check(&o); len(ps) > 0 {
+			// An occurrence has no id until it is materialised below, and the
+			// write checks it then.
+			if ps := model.Check(&o); !o.IsDerived() && len(ps) > 0 {
 				return ps
 			}
 			if err := checkIntentionWrite(g, before, &o, src, f.policy); err != nil {
 				return err
 			}
 			prev, _ := projection.Version(before)
-			if ts, err := actTime(act); err != nil {
+			o.Timestamp = ts
+			address, err := g.Materialise(&o)
+			if err != nil {
 				return err
-			} else {
-				o.Timestamp = ts
 			}
-			if err := writeObject(ws, &o); err != nil {
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			g.Add(&o)
@@ -406,6 +427,7 @@ func (a *app) intentionEditCmd() *cobra.Command {
 			}
 			out["previous_version"] = prev
 			out["projection_changed"] = prev != o.Version
+			noteMaterialised(out, address)
 			if e, err := a.env(ws, g, act, resolverFlags{}); err == nil {
 				if flags, err := flagsOn(e, o.ID); err == nil {
 					out["flags"] = flags
@@ -464,12 +486,17 @@ func (a *app) intentionFirmCmd() *cobra.Command {
 			o := *before
 			o.Stability, o.FirmedUnder, o.Source = "firm", fu, src
 			prev, _ := projection.Version(before)
-			if ts, err := actTime(act); err != nil {
+			ts, err := actTime(act)
+			if err != nil {
 				return err
-			} else {
-				o.Timestamp = ts
 			}
-			if err := writeObject(ws, &o); err != nil {
+			o.Timestamp = ts
+			g.ActingAs(src, ts)
+			address, err := g.Materialise(&o)
+			if err != nil {
+				return err
+			}
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			out, err := objectResult(&o)
@@ -478,6 +505,7 @@ func (a *app) intentionFirmCmd() *cobra.Command {
 			}
 			out["previous_version"] = prev
 			out["source"] = src
+			noteMaterialised(out, address)
 			if policy != "" {
 				out["policy"] = policy
 			}
@@ -526,6 +554,12 @@ func (a *app) intentionRetireCmd() *cobra.Command {
 				return err
 			}
 			r := model.Retired{Kind: kind, Reason: reason, Source: resolveSource(ws, act), Timestamp: ts}
+			g.ActingAs(r.Source, ts)
+			for i := range supersededBy {
+				if supersededBy[i], err = g.Refer(supersededBy[i]); err != nil {
+					return err
+				}
+			}
 			r.SetSuccessors(supersededBy)
 			if err := model.CheckRetirement(g, before, r); err != nil {
 				return err
@@ -537,7 +571,11 @@ func (a *app) intentionRetireCmd() *cobra.Command {
 			o.Retired = &r
 			prev, _ := projection.Version(before)
 			o.Timestamp = ts
-			if err := writeObject(ws, &o); err != nil {
+			address, err := g.Materialise(&o)
+			if err != nil {
+				return err
+			}
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			out, err := objectResult(&o)
@@ -545,6 +583,7 @@ func (a *app) intentionRetireCmd() *cobra.Command {
 				return err
 			}
 			out["previous_version"] = prev
+			noteMaterialised(out, address)
 			out["retired"] = map[string]any{"kind": kind, "superseded_by": r.SupersededByValue(), "reason": reason}
 			fs := splitResult(out, g, &o)
 			return a.emit(out, func(w io.Writer) {

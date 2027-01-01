@@ -32,6 +32,7 @@ result equals a CLI verb's `--json` output, so does the view's.
 | `/api/v1/availability` | `subject`, `activities`, `scope`, `retired`, `now` | `availability_list` |
 | `/api/v1/commitments` | `party`, `status`, `intention`, `cancelled` | `commitment_list` |
 | `/api/v1/commitments/{id}` | `now` | `commitment_show` |
+| `/api/v1/occurrences` | `from`, `to`, `recurring`…, `now` | `occurrences` (`recurring` repeats) |
 | `/api/v1/unresolved` | `subject`, `scope`, `now` | `unresolved` |
 | `/api/v1/flags` | `id`…, `scope`, `now` | `check` (`id` repeats, filling `ids`) |
 | `/api/v1/bounds` | `id`, `calendar`, `clock`, `timezone`, `hemisphere`, `now` | `bounds` |

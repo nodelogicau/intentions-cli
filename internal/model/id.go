@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -31,6 +32,24 @@ func ValidID(s string) bool { return idPattern.MatchString(s) }
 
 // StrictID reports whether s is a minted-form identifier.
 func StrictID(s string) bool { return strictPattern.MatchString(s) }
+
+// MonthOf returns the UTC calendar month of the instant an id was minted,
+// YYYY-MM, which is the directory an intentions/0.3 workspace files it under.
+// It is false for an id that is not a UUIDv7.
+func MonthOf(id string) (string, bool) {
+	if !StrictID(id) {
+		return "", false
+	}
+	u, err := uuid.Parse(id[strings.IndexByte(id, '_')+1:])
+	if err != nil {
+		return "", false
+	}
+	var ms int64
+	for _, b := range u[:6] {
+		ms = ms<<8 | int64(b)
+	}
+	return time.UnixMilli(ms).UTC().Format("2006-01"), true
+}
 
 // TypeOfID returns the type an identifier's prefix denotes.
 func TypeOfID(id string) (Type, bool) {

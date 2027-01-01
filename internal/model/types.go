@@ -18,14 +18,19 @@ import (
 const (
 	Format01 = "intentions/0.1"
 	Format02 = "intentions/0.2"
-	Format   = Format02
+	Format03 = "intentions/0.3"
+	Format   = Format03
 )
 
 // KnownFormats lists the format versions this implementation reads, oldest first.
-var KnownFormats = []string{Format01, Format02}
+var KnownFormats = []string{Format01, Format02, Format03}
 
 // KnownFormat reports whether f is a format version this implementation reads.
 func KnownFormat(f string) bool { return oneOf(f, KnownFormats) }
+
+// Derives reports whether a format computes the occurrences of a recurring
+// intention on read and files objects by month, both new in intentions/0.3.
+func Derives(f string) bool { return f == Format03 }
 
 // formatOf returns the object's format, the current one when unset.
 func formatOf(f string) string {
@@ -386,7 +391,7 @@ func (o *Intention) Refs() []string {
 func (o *Intention) IsRecurring() bool { return o.Cadence != nil }
 
 // HeldAsHabit reports whether habit takes effect on the intention: it carries
-// habit and was read under intentions/0.2. Under 0.1 the field has no place in
+// habit and was read under intentions/0.2 or later. Under 0.1 the field has no place in
 // the projection, so it is given no effect until migrate. Every behaviour
 // reads this, never the raw field.
 func (o *Intention) HeldAsHabit() bool { return o.Habit && o.Format() != Format01 }

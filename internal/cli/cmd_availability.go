@@ -201,10 +201,11 @@ func (a *app) availabilityAddCmd() *cobra.Command {
 			}
 			o := &model.Availability{ID: model.MintID(model.TypeAvailability), Source: src, Timestamp: ts}
 			ctx := ws.Config.Context(now)
+			g.ActingAs(src, ts)
 			if err := a.applyAvailabilityFields(cmd, f, o, g, ctx); err != nil {
 				return err
 			}
-			if err := writeObject(ws, o); err != nil {
+			if err := writeObject(ws, g, o); err != nil {
 				return err
 			}
 			out, err := a.availabilityResult(ws, o, ctx)
@@ -272,7 +273,7 @@ func (a *app) availabilityEditCmd() *cobra.Command {
 			} else {
 				o.Timestamp = ts
 			}
-			if err := writeObject(ws, &o); err != nil {
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			now, _ := resolveNow(act)
@@ -362,7 +363,7 @@ func (a *app) availabilityRenewCmd() *cobra.Command {
 			} else {
 				o.Timestamp = ts
 			}
-			if err := writeObject(ws, &o); err != nil {
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			out, err := a.availabilityResult(ws, &o, ctx)
@@ -431,6 +432,7 @@ func (a *app) availabilitySupersedeCmd() *cobra.Command {
 				w := *old.Window
 				n.Window = &w
 			}
+			g.ActingAs(src, ts)
 			if err := a.applyAvailabilityFields(cmd, f, &n, g, ctx); err != nil {
 				return err
 			}
@@ -440,7 +442,7 @@ func (a *app) availabilitySupersedeCmd() *cobra.Command {
 			if ps := model.Check(&n); len(ps) > 0 {
 				return ps
 			}
-			if err := writeObject(ws, &n); err != nil {
+			if err := writeObject(ws, g, &n); err != nil {
 				return err
 			}
 			g.Add(&n)
@@ -451,7 +453,7 @@ func (a *app) availabilitySupersedeCmd() *cobra.Command {
 			retired := *old
 			retired.Retired = &r
 			retired.Timestamp = ts
-			if err := writeObject(ws, &retired); err != nil {
+			if err := writeObject(ws, g, &retired); err != nil {
 				return err
 			}
 			out, err := a.availabilityResult(ws, &n, ctx)
@@ -514,7 +516,7 @@ func (a *app) availabilityRetireCmd() *cobra.Command {
 			o.Retired = &r
 			prev, _ := projection.Version(before)
 			o.Timestamp = ts
-			if err := writeObject(ws, &o); err != nil {
+			if err := writeObject(ws, g, &o); err != nil {
 				return err
 			}
 			out, err := objectResult(&o)

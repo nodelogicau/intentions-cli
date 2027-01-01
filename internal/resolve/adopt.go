@@ -54,6 +54,19 @@ func Adopt(e Env, c *model.Commitment, in *model.Intention, opts AdoptOptions) (
 		sort.Strings(supply)
 	}
 
+	// The record names the intention by id, so an occurrence becomes an
+	// instance first.
+	if in.IsDerived() {
+		sel.Materialised = in.ID
+		in = model.Materialised(in, opts.Source, opts.Timestamp)
+		if ps := model.Check(in); len(ps) > 0 {
+			return sel, ps
+		}
+		if err := e.WS.WriteObject(in); err != nil {
+			return sel, err
+		}
+		e.G.Add(in)
+	}
 	one := 1
 	rec := &model.Resolution{
 		ID: model.MintID(model.TypeResolution), Intention: in.ID, Placement: &placement, Selector: "person",

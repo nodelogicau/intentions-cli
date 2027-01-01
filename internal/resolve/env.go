@@ -2,7 +2,7 @@
 // every required particular and produces ranked candidate placements. It
 // never chooses: Select is a recorded act the caller performs on the person's
 // word or under a policy they hold. Generate materialises instances of
-// recurring intentions. Everything here is pure over a loaded graph except
+// recurring intentions in a workspace older than intentions/0.3. Everything here is pure over a loaded graph except
 // Generate and Select, which write through the workspace they are given.
 package resolve
 
@@ -27,8 +27,10 @@ type Env struct {
 }
 
 // NewEnv builds an Env from a workspace and graph at now, with the
-// configuration's defaults.
+// configuration's defaults. Under intentions/0.3 it puts the occurrences in
+// view into the graph, so that everything reading the Env sees them.
 func NewEnv(ws *store.Workspace, g *store.Graph, now time.Time) Env {
+	g.View(now, ws.Config.ResolverHorizon())
 	return Env{G: g, WS: ws, Ctx: ws.Config.Context(now), Step: ws.Config.Step(), Horizon: ws.Config.ResolverHorizon(), Scope: ws.Config.ResolverScope()}
 }
 

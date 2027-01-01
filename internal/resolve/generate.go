@@ -28,8 +28,11 @@ type GenerateOptions struct {
 // Generate materialises instances of every active recurring intention (or of
 // the named ones) for each occurrence within the range that has no instance
 // yet, active or retired. Instances are written immediately and added to the
-// graph.
+// graph. It is refused under intentions/0.3, where occurrences are computed.
 func Generate(e Env, opts GenerateOptions) ([]*model.Intention, []Skip, error) {
+	if model.Derives(e.G.Format) {
+		return nil, nil, refuse("generate has nothing to do under %s: occurrences are computed from the cadence, and one is written when something is done to it. `intentions occurrences` (the occurrences tool) lists them", model.Format03)
+	}
 	var created []*model.Intention
 	var skipped []Skip
 	only := map[string]bool{}
@@ -74,7 +77,7 @@ func Generate(e Env, opts GenerateOptions) ([]*model.Intention, []Skip, error) {
 				skipped = append(skipped, Skip{Recurring: rec.ID, Occurrence: occ, Reason: reason, Existing: prior.ID})
 				continue
 			}
-			inst := instanceOf(rec, day, opts)
+			inst := model.Materialised(model.Derive(rec, day), opts.Source, opts.Timestamp)
 			if err := e.WS.WriteObject(inst); err != nil {
 				return created, skipped, err
 			}
@@ -86,27 +89,23 @@ func Generate(e Env, opts GenerateOptions) ([]*model.Intention, []Skip, error) {
 	return created, skipped, nil
 }
 
-// instanceOf builds one instance: the occurrence day as the calendar anchor,
-// the recurring intention's clock, and its subject, duration, activity,
-// parties and location.
-func instanceOf(rec *model.Intention, day temporal.Granule, opts GenerateOptions) *model.Intention {
-	d := day
-	cal := temporal.Calendar{Start: &d, End: &d}
-	w := &temporal.Window{Calendar: &cal}
-	if rec.Window != nil && rec.Window.Clock != nil {
-		c := *rec.Window.Clock
-		w.Clock = &c
+// GenerateForRange materialises what in's own range needs before it is
+// ranked, and returns the ids written. Under intentions/0.3 nothing is.
+func GenerateForRange(e Env, in *model.Intention, src model.Source) ([]string, error) {
+	generated := []string{}
+	if model.Derives(e.G.Format) || in.Window == nil {
+		return generated, nil
 	}
-	inst := &model.Intention{
-		ID: model.MintID(model.TypeIntention), Subject: rec.Subject, Title: rec.Title, Description: rec.Description,
-		Window: w, Stability: "tentative", Activity: rec.Activity,
-		Location: append([]string(nil), rec.Location...), Parties: append([]string(nil), rec.Parties...),
-		Serves: []model.Ref{{ID: rec.ID, Role: model.RoleInstanceOf}}, Occurrence: day.String(),
-		Source: opts.Source, Timestamp: opts.Timestamp, Acknowledgements: []model.Acknowledgement{},
+	r, reason := temporal.ResolutionRange(*in.Window, e.Ctx, e.Horizon)
+	if reason != "" {
+		return generated, nil
 	}
-	if rec.Duration != nil {
-		dd := *rec.Duration
-		inst.Duration = &dd
+	created, _, err := Generate(e, GenerateOptions{Range: r, Source: src, Timestamp: e.Ctx.Now})
+	if err != nil {
+		return nil, err
 	}
-	return inst
+	for _, c := range created {
+		generated = append(generated, c.ID)
+	}
+	return generated, nil
 }

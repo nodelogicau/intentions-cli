@@ -63,24 +63,32 @@ func (s *Server) generate(ctx context.Context, req *sdk.CallToolRequest, in gene
 	return okResult(fmt.Sprintf("%d created, %d skipped", len(created), len(skipped))), out, nil
 }
 
-// generateForRange runs generation over the intention's range before ranking.
-func (s *Server) generateForRange(e resolve.Env, in *model.Intention, src model.Source) ([]string, error) {
-	generated := []string{}
-	if in.Window == nil {
-		return generated, nil
-	}
-	r, reason := temporal.ResolutionRange(*in.Window, e.Ctx, e.Horizon)
-	if reason != "" {
-		return generated, nil
-	}
-	created, _, err := resolve.Generate(e, resolve.GenerateOptions{Range: r, Source: src, Timestamp: e.Ctx.Now})
+type occurrencesIn struct {
+	From      string   `json:"from,omitempty" jsonschema:"start of the range: RFC 3339, or a calendar expression such as 2026-10 or next-week (default now)"`
+	To        string   `json:"to,omitempty" jsonschema:"end of the range, in the same forms (default resolver.horizon from now)"`
+	Now       string   `json:"now,omitempty"`
+	Recurring []string `json:"recurring,omitempty" jsonschema:"only these recurring intentions"`
+}
+
+func (s *Server) occurrencesTool(ctx context.Context, req *sdk.CallToolRequest, in occurrencesIn) (*sdk.CallToolResult, any, error) {
+	g, err := s.load()
 	if err != nil {
-		return nil, err
+		return errResult(err), nil, nil
 	}
-	for _, c := range created {
-		generated = append(generated, c.ID)
+	at, err := now(in.Now)
+	if err != nil {
+		return errResult(err), nil, nil
 	}
-	return generated, nil
+	for _, id := range in.Recurring {
+		if _, err := getIntention(g, id); err != nil {
+			return errResult(err), nil, nil
+		}
+	}
+	entries, skipped, r, err := resolve.Occurrences(resolve.NewEnv(s.ws, g, at), resolve.OccurrencesOptions{From: in.From, To: in.To, Only: in.Recurring})
+	if err != nil {
+		return errResult(err), nil, nil
+	}
+	return okResult(fmt.Sprintf("%d occurrences", len(entries))), resolve.OccurrencesResult(entries, skipped, r), nil
 }
 
 type resolveIn struct {
@@ -111,7 +119,7 @@ func (s *Server) resolveTool(ctx context.Context, req *sdk.CallToolRequest, in r
 	if err != nil {
 		return errResult(err), nil, nil
 	}
-	generated, err := s.generateForRange(e, target, s.source(req, in.Source))
+	generated, err := resolve.GenerateForRange(e, target, s.source(req, in.Source))
 	if err != nil {
 		return errResult(err), nil, nil
 	}
@@ -164,7 +172,7 @@ func (s *Server) selectTool(ctx context.Context, req *sdk.CallToolRequest, in se
 		return errResult(err), nil, nil
 	}
 	src := s.source(req, in.Source)
-	if _, err := s.generateForRange(e, target, src); err != nil {
+	if _, err := resolve.GenerateForRange(e, target, src); err != nil {
 		return errResult(err), nil, nil
 	}
 	sel, res, err := resolve.Select(e, target, resolve.SelectOptions{Candidate: in.Candidate, Policy: in.Policy, Source: src, Timestamp: at, Replace: in.Replace})
@@ -193,10 +201,12 @@ func (s *Server) checkTool(ctx context.Context, req *sdk.CallToolRequest, in che
 	if err != nil {
 		return errResult(err), nil, nil
 	}
-	for _, id := range in.IDs {
-		if _, err := getObject(g, id); err != nil {
+	for i, id := range in.IDs {
+		obj, err := getObject(g, id)
+		if err != nil {
 			return errResult(err), nil, nil
 		}
+		in.IDs[i] = obj.GetID() // an address may name an instance
 	}
 	at, err := now(in.Now)
 	if err != nil {
@@ -246,12 +256,16 @@ func (s *Server) acknowledgeTool(ctx context.Context, req *sdk.CallToolRequest, 
 	}
 	e := resolve.NewEnv(s.ws, g, at)
 	ack := model.Acknowledgement{Kind: in.Kind, Counterpart: in.Counterpart, Reason: in.Reason, Source: s.source(req, in.Source), Timestamp: at}
+	g.ActingAs(ack.Source, at)
 	if in.Counterpart != "" {
 		cp, err := getObject(g, in.Counterpart)
 		if err != nil {
 			return errResult(err), nil, nil
 		}
 		ack.CounterpartVersion, _ = projection.Version(cp)
+		if ack.Counterpart, err = g.Refer(in.Counterpart); err != nil {
+			return errResult(err), nil, nil
+		}
 	} else if in.Kind != consistency.Cycle {
 		flags, _ := consistency.Check(e, []string{obj.GetID()})
 		bare := false
@@ -279,6 +293,18 @@ func (s *Server) acknowledgeTool(ctx context.Context, req *sdk.CallToolRequest, 
 	default:
 		return errResult(apperr.Usage("%s is a %s; only intentions and commitments carry acknowledgements", obj.GetID(), obj.GetType())), nil, nil
 	}
+	address := ""
+	if o, ok := updated.(*model.Intention); ok {
+		if address, err = g.Materialise(o); err != nil {
+			return errResult(err), nil, nil
+		}
+		if ps := model.Check(o); address != "" && len(ps) > 0 {
+			return errResult(apperr.Invalid("%s", ps.Error())), nil, nil
+		}
+	}
+	if err := s.ws.WritePending(g); err != nil {
+		return errResult(err), nil, nil
+	}
 	if err := s.ws.WriteObject(updated); err != nil {
 		return errResult(err), nil, nil
 	}
@@ -287,6 +313,7 @@ func (s *Server) acknowledgeTool(ctx context.Context, req *sdk.CallToolRequest, 
 	if err != nil {
 		return errResult(err), nil, nil
 	}
+	noteMaterialised(out, address)
 	out["acknowledgement"] = render.Acknowledgement(ack)
 	out["flags"] = s.flagsOn(e, updated.GetID())
 	return okResult(fmt.Sprintf("Acknowledged %s on %s", in.Kind, updated.GetID())), out, nil

@@ -200,12 +200,16 @@ These names are the Intentions Format's [Reference Tool
 Set](https://github.com/nodelogicau/intentions#reference-tool-set), one per
 CLI operation, which this implementation exposes as listed: a listed name
 keeps the semantics and accepts the parameters the specification states, and
-its result equals the verb's `--json` output. The keys are the `intentions/0.2`
-names; a 0.1 workspace is read and written under its own names and the tools
+its result equals the verb's `--json` output. The keys are the
+`intentions/0.3` names; a 0.1 workspace is read and written under its own names and the tools
 take the same keys either way. Every optional field may be omitted;
 `source` is `{author?, harness?, model?}`; a `window` is
 `{calendar?, clock?, relative?: {target, relation, gap?: {min?, max?}}}`; a
 `duration` is an ISO 8601 string or `{nominal, min?, max?}`.
+
+In an `intentions/0.3` workspace, a tool that takes an intention's id also takes
+an occurrence address, `<recurring id>@<YYYY-MM-DD>`. A write through one returns
+the id of the instance it wrote, and `materialised` with the address.
 
 | Tool | Parameters | Returns (= CLI `--json`) |
 |---|---|---|
@@ -227,7 +231,8 @@ take the same keys either way. Every optional field may be omitted;
 | `availability_supersede` | `id`, changed terms, `reason?` | `{…, created, superseded: {id, version}}` |
 | `availability_retire` | `id`, `kind`, `superseded_by?`, `reason?` | `{…, retired}` |
 | `availability_list` | `subject?`, `activities?`, `scope?`, `retired?`, `now?` | `{availability, count}` |
-| `generate` | `horizon?`, `recurring[]?`, `now?` | `{created, skipped, count, range}` |
+| `occurrences` | `from?`, `to?`, `recurring[]?`, `now?` | `{occurrences: [{recurring, occurrence, address, title, window, start, end, instance?, retired?, placement?}], skipped, count, range}`; writes nothing |
+| `generate` | `horizon?`, `recurring[]?`, `now?` | `{created, skipped, count, range}`; refused under `intentions/0.3` |
 | `resolve` | `id`, `limit?`, `step?`, `scope?`, `now?` | `{intention, candidates, candidates_considered, generated, range?, reason?, blocked_on?, no_supply?, presumed?, excluded?}` |
 | `select` | `id`, `candidate` **or** `policy`, `replace?`, `scope?`, `now?` | `{resolution, intention, candidate, commitment?, replaced?, flags, policy?}` |
 | `unresolved` | `subject?`, `scope?`, `now?` | `{entries: [{id, title, subject, activity?, duration?, window?, status, reason?, blocked_on?, candidates, best_rank?, range?, deadline?, timestamp}], count, counts}` |
@@ -241,7 +246,7 @@ take the same keys either way. Every optional field may be omitted;
 | `acknowledge` | `id`, `kind`, `counterpart?`, `reason?`, `now?` | `{…, acknowledgement, flags}` |
 | `bounds` | `id?`, `calendar?`, `clock?`, `timezone?`, `hemisphere?`, `now?` | `{window, timezone, hemisphere, intervals, count}` |
 | `validate` | | `{findings, counts, ok}` |
-| `migrate` | `check?` | `{format_before, format_after, objects, acknowledgements, rewritten, applied}`; refused while any intention is unserved, naming them |
+| `migrate` | `check?`, `prune?` | `{format_before, format_after, objects, acknowledgements, rewritten, moved, pruned, instances_kept, version_controlled, applied}`; `prune` deletes files, so it needs an earlier call with `check` and `prune` whose list still holds |
 | `workspace_status` | | root, subject, author, timezone, counts, `validate` summary, flag count (call `check` and `validate` for the details), and inside a git checkout `git.uncommitted` (read-only) |
 
 A successful result carries that output as structured content and again as a

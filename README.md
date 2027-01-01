@@ -37,7 +37,7 @@ tool to decide, for raising upstream.
 | Commitments: import, adopt, accept, decline, cancel, show, list | |
 | The temporal engine: durations, EDTF, clock anchors, cadence, bounds | |
 | Projection versioning (`sha256:` of RFC 8785 canonical JSON) | |
-| `generate`, `resolve`, `select`: instances, ranked candidates, the recorded act, commitments for parties | |
+| `occurrences`, `resolve`, `select`: what recurring intentions yield, ranked candidates, the recorded act, commitments for parties | |
 | `check` and `acknowledge`: the seven flag kinds, suppression, lapse | |
 | `validate` over every object type, `index`, `show`, `bounds` | |
 | `unresolved`: what still awaits a placement, and why | |
@@ -81,7 +81,7 @@ cd planning
 intentions intention add --title "Draft the Q4 budget narrative" \
     --duration PT90M --calendar this-week --clock 09:00/12:00 \
     --activity deep-work --location https://example.com/places/home
-#   → int_01a0…  intentions/int_01a0….yaml
+#   → int_01a0…  intentions/2026-09/int_01a0….yaml
 
 # 3. Say what capacity you have
 intentions availability add --subject https://example.com/people/ada \
@@ -132,8 +132,9 @@ intentions intention add --title "Read the board pack" --json
 | `availability supersede <id>` | Create a new availability with changed terms and retire this one as superseded |
 | `availability retire <id>` | `--kind retracted\|superseded [--superseded-by id]` |
 | `availability show <id>`, `availability list` | Show with `effective_valid_until`; list with filters |
-| `generate [--horizon] [--recurring <id>]` | Materialise instances of recurring intentions; idempotent on `(recurring, occurrence)` |
-| `resolve <id> [--limit] [--step] [--scope]` | Ranked candidate placements for an intention; writes nothing but the instances it generates |
+| `occurrences [--from] [--to] [--recurring <id>]` | What recurring intentions yield over a range, with the instance's id where there is one; writes nothing |
+| `generate [--horizon] [--recurring <id>]` | Before `intentions/0.3` only: materialise instances of recurring intentions; idempotent on `(recurring, occurrence)` |
+| `resolve <id> [--limit] [--step] [--scope]` | Ranked candidate placements for an intention; takes an id or an occurrence address; writes nothing |
 | `select <id> (--candidate N \| --policy <id>) [--replace]` | The recorded act: RESOLUTION record, placement, and a commitment when there are parties |
 | `unresolved [--subject <uri>]` | Every active intention without a placement and what stands in its way: `ready`, `blocked`, `no_candidates`, `incomplete`, `unresolvable`; soonest deadline first |
 | `commitment import --event <file\|-> [--subject] [--commitment]` | Import one calendar occurrence the harness parsed: parties mapped by rule, own holds recognised, re-imports updating in place |
@@ -148,10 +149,10 @@ intentions intention add --title "Read the board pack" --json
 | `bounds [<id>] [--calendar] [--clock]` | Clock-time bounds of a window in the resolver context, with overrides |
 | `validate` | Check the whole workspace; exits 4 on any error. An intention reaching no firm terminus of its subject is a warning (`unserved`) naming the fix; a record selected under a policy since withdrawn is a warning (`selector_withdrawn`); a means whose end was abandoned is a warning (`abandoned_end`); an intention whose hold link an unretired commitment also carries is a warning (`hold_imported`) naming both fixes; an adopted import whose event moved is a warning (`adopted_moved`); an import adopted for an intention whose subject isn't a party, that has parties or a hold link (`adopted_subject_not_party`, `adopted_with_parties`, `adopted_with_hold`), and an intention two commitments name (`intention_two_commitments`), are errors; a placement start whose zone this binary doesn't know (`zone_unknown`), or whose offset isn't that zone's at that instant (`zone_offset_mismatch`, fixed by `select <int> --replace`), is a warning; an import directed at no one (`directed_at_no_one`) and imports without `calendar.addresses` (`calendar_addresses_missing`) are info; a terminus retired as `fulfilled` (`terminus_fulfilled`) or superseded by anything but a terminus of its subject (`terminus_successor`) is an error; a `superseded_by` list on anything but a terminus, of fewer than two, or with a repeated entry is an error (`superseded_by`); a tentative terminus is info (`draft_terminus`); an intention whose `serves` reaches a split terminus is info (`split_terminus`), naming the successors to re-point to |
 | `index [--check]` | Rebuild `index.yaml`, or verify it and exit 4 on drift |
-| `migrate [--check]` | Move a `intentions/0.1` workspace to `intentions/0.2`: the person's act, refused while any intention is unserved; `--check` reports and writes nothing |
+| `migrate [--check] [--prune]` | Move a workspace to `intentions/0.3`, or move misplaced files on one that is there: the person's act; `--prune` also deletes instances that say nothing beyond their rule; `--check` reports and writes nothing |
 | `skill show\|install` | Print or install the embedded agent skills for a harness (`--skill` to pick one); `install --check` for CI |
 | `serve [--mcp] [--api] [--workspace D] [--http ADDR [--http-token-file F]] [--no-ask]` | Serve the workspace to an MCP client over stdio, or over Streamable HTTP with a bearer token (see [docs/mcp.md](docs/mcp.md#over-http)); with `--api`, also read-only REST views under `/api/v1/` for clients that need no model (see [docs/rest.md](docs/rest.md)). A client that can ask the person lets them firm a terminus in its own form; `--no-ask` turns that off (see [Firming a terminus from a client](#firming-a-terminus-from-a-client)) |
-| `version` | Binary version, the format version it writes (`intentions/0.2`) and the ones it reads |
+| `version` | Binary version, the format version it writes (`intentions/0.3`) and the ones it reads |
 
 ### Windows
 
@@ -175,15 +176,41 @@ A window is stored as the person expressed it and never as computed bounds:
 (`PT1H:PT30M:PT2H`). `--cadence` is an RRULE using date-level parts only; it
 makes the intention recurring and needs a `--calendar` anchor to expand within.
 `--habit` holds a recurring intention as **habit**: its context cues it and it
-needs no plan. A habit generates no instances; its unplaced, unretired
+needs no plan. A habit has no occurrences; its unplaced, unretired
 instances are dormant, refused by `resolve` and `select`, left out of
 `unresolved` and of `intention-inconsistency`, and nothing is written to them,
 so `--clear-habit` brings them straight back. Placed instances behave as
 before. A habit stays active and must still reach a firm terminus, so a
 withdrawn reason reports it unserved. Setting `habit` is the person's act:
 a source carrying a harness is refused whatever `--policy` it names, while
-clearing it is anyone's. `habit` is in the 0.2 projection only and is refused
-in a 0.1 workspace, naming `migrate`.
+clearing it is anyone's. `habit` is in the projection from 0.2 on and is
+refused in a 0.1 workspace, naming `migrate`.
+
+### Occurrences
+
+A recurring intention is one file. Its occurrences are computed from the
+cadence whenever something reads them, and each has an address,
+`<recurring id>@<date>`, which every verb that takes an intention accepts:
+
+```sh
+intentions occurrences --to 2026-10-31
+intentions intention retire int_01a0…@2026-10-06 --kind abandoned    # skip one
+intentions intention edit int_01a0…@2026-10-13 --calendar 2026-10-14  # move one
+intentions select int_01a0…@2026-10-20 --candidate 1                  # place one
+```
+
+The first act on an occurrence writes it as an *instance*, an ordinary
+intention with its own id, which the result carries beside `materialised`, the
+address it came from. The acts are `select`, `commitment adopt`, `intention
+edit`, `firm` and `retire`, `acknowledge` on either side of a flag, and a
+reference to it from another object. A refused act writes nothing. The
+instance stands for that day from then on, retired or not, and keeps its
+fields when the recurring intention is edited; every other day follows the
+edit.
+
+`unresolved` and `check` cover the occurrences whose window ends after now and
+starts within `resolver.horizon`. One nobody acted on drops out when its
+window passes, and nothing records whether it was done.
 
 A **desire** is a want the person has expressed and not yet committed to,
 stored in `desires/` with a `des_` id: title, optional description, activity
@@ -508,15 +535,26 @@ leaves the version unchanged. The golden vectors in
 
 ### Formats
 
-This binary writes `intentions/0.2` and reads `intentions/0.1` and `0.2`. Each
+This binary writes `intentions/0.3` and reads `intentions/0.1`, `0.2` and
+`0.3`. Each
 object is read, projected and written under the format its workspace names,
 so a 0.1 workspace keeps its spellings (`duration` and `conditional` on
 availability, `origin: {resolution: …}` on a commitment), its versions and
 its rules until migrated; loading and re-saving a 0.1 file changes nothing.
-Under 0.2 those fields are `capacity` and `activities`, `origin` is
+From 0.2 on those fields are `capacity` and `activities`, `origin` is
 `resolution` or `import` with a sibling `resolution` field, and an intention
 that reaches no firm terminus is refused on write and an error on `validate`.
 A workspace naming a format this binary does not read is refused, naming both.
+
+Under 0.3 the occurrences of a recurring intention are computed rather than
+written, so `generate` is refused and a recurring intention needs a start date.
+Each file is at `<type>/<YYYY-MM>/<id>.yaml`, the UTC month its id was minted
+in, so no edit moves one. A file elsewhere under its type directory, which a
+late merge can leave, is still read; `validate` reports it as `misplaced_file`
+and `migrate` moves it. No projection changed, so 0.2 and 0.3 versions are the
+same. A 0.2 workspace keeps flat directories and generated instances until it is
+migrated. A binary older than this release refuses a 0.3 workspace by name, so
+upgrade every binary that shares one before migrating it.
 
 `habit` joined the 0.2 intention projection after files carried
 `intentions/0.2`: the format's one named exception to the freeze rule,
@@ -551,12 +589,24 @@ and outside both projections. A binary older than it (v0.17.0 and earlier)
 fails to read a list-valued `superseded_by`. Upgrade every binary that
 shares a workspace before anyone splits a terminus.
 
-`intentions migrate` moves a workspace from 0.1 to 0.2. It refuses while any
-intention is unserved, naming them; otherwise it rewrites the shapes and
-names, recomputes every version, carries every acknowledgement across whose
-counterpart changed only by the migration so nothing lapses, rebuilds the
-index and rewrites `format` last. Nothing a person wrote moves. Run
-`migrate --check` first, then migrate on a clean checkout and review the diff.
+`intentions migrate` moves a workspace to 0.3. From 0.2 it moves each file to
+its month with its bytes unchanged and rewrites `format` and the index. It
+refuses, writing nothing, while a recurring intention has no start date, an id
+yields no month, or an object has two files that differ. From 0.1 it first
+rewrites the shapes and names, recomputes every version, and carries across
+every acknowledgement whose counterpart changed only by the migration, so
+nothing lapses; it refuses while any intention is unserved. Nothing a person
+wrote changes.
+
+A 0.2 workspace may hold many generated instances nobody touched. `--prune`
+deletes those that are unplaced, unretired, unacknowledged, referred to by
+nothing, and the same as the occurrence the cadence still yields. They are
+listed on stderr before any is deleted, with a warning when the workspace is
+not in a git work tree.
+
+Merge or close open branches first. Run `migrate --check --prune` to see both
+what would move and what could go, then migrate on a clean checkout and review
+the diff.
 
 ## Review workflow
 

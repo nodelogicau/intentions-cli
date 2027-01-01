@@ -64,6 +64,7 @@ func (v *validator) addPath(sev, code, path, format string, args ...any) {
 func Validate(ws *store.Workspace, g *store.Graph) Report {
 	v := &validator{ws: ws, g: g}
 	v.unreadable()
+	v.layout()
 	v.structural()
 	v.referential()
 	v.graph()
@@ -108,6 +109,21 @@ func rank(sev string) int {
 func (v *validator) unreadable() {
 	for _, u := range v.g.Unreadable {
 		v.addPath(SeverityError, "unreadable", u.Path, "%s", u.Err)
+	}
+}
+
+// layout reports files that are not where their id puts them, which a merge
+// from a branch cut before migration leaves. They are still read.
+func (v *validator) layout() {
+	for _, m := range v.g.Misplaced {
+		switch {
+		case m.Want == "":
+			v.addPath(SeverityError, "id_no_month", m.Path, "%s is not a UUIDv7, so it yields no month to file the object under; an id is minted by the tool that writes the object", m.ID)
+		case !m.Used:
+			v.addPath(SeverityError, "duplicate_file", m.Path, "%s has files at %s and %s; the second is the one read. Keep one, and run `intentions migrate` if it is the first", m.ID, m.Path, m.Want)
+		default:
+			v.addPath(SeverityError, "misplaced_file", m.Path, "belongs at %s, the month its id was minted in; it is still read. Run `intentions migrate` to move it", m.Want)
+		}
 	}
 }
 
@@ -403,8 +419,17 @@ func (v *validator) instances() {
 			continue
 		}
 		// The occurrence must lie within the recurring intention's calendar anchor.
-		if recObj, ok := v.g.Get(standing); ok {
-			if rec, ok := recObj.(*model.Intention); ok && rec.Window != nil && rec.Window.Calendar != nil {
+		recObj, _ := v.g.Get(standing)
+		if rec, ok := recObj.(*model.Intention); ok && model.Derives(v.g.Format) {
+			// The instance stands whatever happens to its rule, so this is
+			// for the person to look at and not an error.
+			if rec.Retired == nil && rec.IsRecurring() && rec.Window != nil && rec.Window.Calendar != nil && !rec.Window.Calendar.OpenStart() {
+				if day, err := temporal.ParseGranule(in.Occurrence); err == nil && !v.g.Yields(rec, day) {
+					v.add(SeverityInfo, "occurrence_not_yielded", in.ID, "%s no longer falls on %s (%s over %s); this instance stands as it is. Retire it if the occasion is off", standing, in.Occurrence, rec.Cadence, rec.Window.Calendar)
+				}
+			}
+		} else if ok {
+			if rec.Window != nil && rec.Window.Calendar != nil {
 				if day, err := temporal.ParseGranule(in.Occurrence); err == nil {
 					d := day
 					occ := temporal.Calendar{Start: &d, End: &d}

@@ -153,10 +153,11 @@ func (s *Server) availabilityAdd(ctx context.Context, req *sdk.CallToolRequest, 
 		return errResult(apperr.Refused("an author is required: pass source.author, or set defaults.source.author in intentions.yaml")), nil, nil
 	}
 	o := &model.Availability{ID: model.MintID(model.TypeAvailability), Source: src, Timestamp: ts}
+	g.ActingAs(src, ts)
 	if err := s.applyAvailability(in, o, g, s.ws.Config.Context(at)); err != nil {
 		return errResult(err), nil, nil
 	}
-	if err := s.write(o); err != nil {
+	if err := s.write(g, o); err != nil {
 		return errResult(err), nil, nil
 	}
 	g.Add(o)
@@ -212,7 +213,7 @@ func (s *Server) availabilityRenew(ctx context.Context, req *sdk.CallToolRequest
 	} else {
 		o.Timestamp = ts
 	}
-	if err := s.write(&o); err != nil {
+	if err := s.write(g, &o); err != nil {
 		return errResult(err), nil, nil
 	}
 	g.Add(&o)
@@ -265,13 +266,14 @@ func (s *Server) availabilitySupersede(ctx context.Context, req *sdk.CallToolReq
 		n.Window = &w
 	}
 	in.Subject = ""
+	g.ActingAs(src, ts)
 	if err := s.applyAvailability(in.availabilityIn, &n, g, s.ws.Config.Context(at)); err != nil {
 		return errResult(err), nil, nil
 	}
 	if err := model.CheckScope(old.Scope, n.Scope); err != nil {
 		return errResult(err), nil, nil
 	}
-	if err := s.write(&n); err != nil {
+	if err := s.write(g, &n); err != nil {
 		return errResult(err), nil, nil
 	}
 	g.Add(&n)
@@ -282,7 +284,7 @@ func (s *Server) availabilitySupersede(ctx context.Context, req *sdk.CallToolReq
 	retired := *old
 	retired.Retired = &r
 	retired.Timestamp = ts
-	if err := s.write(&retired); err != nil {
+	if err := s.write(g, &retired); err != nil {
 		return errResult(err), nil, nil
 	}
 	g.Add(&retired)
