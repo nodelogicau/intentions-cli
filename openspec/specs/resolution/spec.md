@@ -161,7 +161,9 @@ Candidates SHALL be ordered by rank: 1, overlapping no opaque placed intention a
 - **THEN** it re-resolves as before
 
 ### Requirement: List unresolved intentions
-`intentions unresolved [--subject <uri>] [--scope <s>] [--step <d>] [--now <RFC 3339>]` SHALL list every unretired intention with no placement that is neither a terminus, nor recurring, nor a dormant instance of a habit, and in an `intentions/0.3` workspace every computed occurrence in view, with its address as `id`, each with a `status` of `ready`, `blocked`, `no_candidates`, `incomplete`, or `unresolvable` derived from a dry resolution that writes nothing. A `ready` entry SHALL carry `candidates` (the full count) and `best_rank`; a `blocked` entry `blocked_on`; every non-ready entry a `reason`. Entries SHALL be ordered by the end of their resolution range, soonest first, then those without a range by `timestamp`, then id. The result SHALL carry `entries`, `count`, and `counts` by status.
+`intentions unresolved [--subject <uri>] [--scope <s>] [--step <d>] [--now <RFC 3339>]` SHALL list every unretired intention with no placement that is neither a terminus, nor recurring, nor a dormant instance of a habit, nor one that only holds others together, and in an `intentions/0.3` workspace every computed occurrence in view, with its address as `id`, each with a `status` of `ready`, `blocked`, `no_candidates`, `incomplete`, or `unresolvable` derived from a dry resolution that writes nothing. A `ready` entry SHALL carry `candidates` (the full count) and `best_rank`; a `blocked` entry `blocked_on`; every non-ready entry a `reason`. Entries SHALL be ordered by the end of their resolution range, soonest first, then those without a range by `timestamp`, then id. The result SHALL carry `entries`, `count`, and `counts` by status.
+
+An intention only holds others together when it has neither `duration` nor `window`, an unretired intention, recurring or not, serves it `in-order-to`, and it is not in a `serves` cycle. A link to an intention retired as `superseded` SHALL be followed through `superseded_by`. This SHALL apply in a workspace of any format. When nothing serves it, it SHALL be listed as `incomplete`.
 
 #### Scenario: Ready and blocked
 - **WHEN** an intention A has a duration, a window and supply, and an intention B has `window.relative` targeting A, which has no placement
@@ -190,6 +192,22 @@ Candidates SHALL be ordered by rank: 1, overlapping no opaque placed intention a
 #### Scenario: Computed occurrences
 - **WHEN** a daily recurring intention began three months ago and has no instances
 - **THEN** `unresolved` lists its occurrences within the horizon and none whose window has passed
+
+#### Scenario: One that only holds others together
+- **WHEN** "Keep the garden alive" has neither duration nor window and an unretired "Water the plants" serves it `in-order-to`
+- **THEN** `unresolved` does not list the garden, and lists it as `incomplete` once the watering is retired
+
+#### Scenario: One with a window is still listed
+- **WHEN** the same intention has a window and no duration
+- **THEN** it is listed as `incomplete`
+
+#### Scenario: Served through a superseded end
+- **WHEN** the watering serves an intention retired as `superseded` by the garden
+- **THEN** `unresolved` does not list the garden
+
+#### Scenario: Two serving each other
+- **WHEN** a merge leaves two intentions, each with neither duration nor window, serving each other `in-order-to`
+- **THEN** both are listed
 
 ### Requirement: A party the workspace does not track is unconstrained
 A workspace tracks a party exactly when it holds at least one availability whose `subject` is that party's URI, whether or not that availability is retired, expired, or eligible. A party in an intention's `parties` that the workspace does not track SHALL contribute no supply constraint: resolution SHALL place against the subject's supply and that of every tracked party, and SHALL NOT report no supply on the untracked party's account. The intention's `subject` SHALL NEVER be unconstrained by this rule, whatever their records, including where the subject also appears in `parties`. An untracked party is unconstrained, not satisfied: the commitment created from the placement carries them at `tentative` as any party would be.
