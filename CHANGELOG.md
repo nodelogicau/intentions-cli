@@ -5,7 +5,10 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
-Re-run `intentions skill install` after upgrading.
+## [0.23.0] - 2027-01-02
+
+`unresolved` returns fewer entries, and no file format changes. Re-run
+`intentions skill install` after upgrading.
 
 ### Changed
 
@@ -970,7 +973,8 @@ versioning, the temporal engine, intention and availability verbs, `validate`,
 `index`, `show`, `bounds`. Stops before resolution, consistency, commitments
 and calendar import. Raised the thirteen SPEC-FEEDBACK items.
 
-[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/nodelogicau/intentions-cli/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/nodelogicau/intentions-cli/compare/v0.19.0...v0.20.0
