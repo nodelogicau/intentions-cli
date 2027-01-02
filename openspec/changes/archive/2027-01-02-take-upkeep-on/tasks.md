@@ -15,4 +15,4 @@
 - [x] 3.1 Tests, lint and `openspec validate --all --strict` pass
 - [x] 3.2 Repeat the upkeep and `restraint/adopt` bench scenarios against a build of this change
 - [x] 3.3 Commit and open a pull request closing #40 and #41
-- [ ] 3.4 Archive with sync
+- [x] 3.4 Archive with sync
