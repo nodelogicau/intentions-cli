@@ -48,6 +48,8 @@ intentions validate --json          # check again before you hand over
 List before you add. A second intention for the same thing is noise for the
 reviewer; edit the one that exists. When the person's plan becomes more
 definite, narrow the window on the same intention rather than writing a new one.
+Something they will do *for* an intention is not the same thing: add it, serving
+that intention `in-order-to`, and leave the one it serves as it is.
 
 Place early, firm late. Resolve and put the candidates to the person as soon
 as an intention has a duration and a window; do not wait for the plan to be
@@ -237,9 +239,14 @@ freely. It is where a passing remark goes.
   either, so don't wait for the terminus to be firm.
 - **Read the inbox each session.** `desire list` is the first read after the
   workspace. Ask about what is there; do not act on it unasked.
-- **Adopt when it has a why or a when.** `desire adopt <id>` writes a
+- **Adopt when they take it on.** "The garden is mine to look after this
+  year" is a commitment: if the want serves a firm terminus, adopt it then. That
+  is enough, so don't wait for a duration or a window, and ask about time
+  afterwards. A reason alone ("the garden gets me outdoors") is not a
+  commitment: link the desire and leave it.
+- **Adopting needs a why or a when.** `desire adopt <id>` writes a
   tentative intention carrying the want's title, activity, location and
-  terminus plus the duration and window you pass, then retires the desire as
+  terminus plus any duration and window you pass, then retires the desire as
   `adopted` naming it. A bare adoption, no terminus and no when, is refused,
   because it would write a terminus, a terminus titled as an errand. An adopted
   intention obeys every intention rule: while its terminus is a draft the
@@ -278,9 +285,11 @@ and the write carries the finding under `findings` in its result.
   its own sake has named a terminus. Once the person has taken the upkeep on
   and its terminus is firm, it is an intention, and what they do for it
   serves it: *water the plants* `in-order-to` *keep the garden alive*
-  `for-the-sake-of` *appreciating nature*. It needs no duration or window of
-  its own, and `unresolved` leaves it out while something serves it. Until
-  then it is a desire serving the draft.
+  `for-the-sake-of` *appreciating nature*. Add the watering as its own
+  intention; never write its duration, window or cadence onto the garden, which
+  needs none. `unresolved` leaves the garden out while something serves it, and
+  lists it as `incomplete` when nothing does. Until the person has taken it on
+  and its terminus is firm, it is a desire.
 - **A draft grounds nothing.** A terminus you add is `tentative`; `validate`
   reports it as `draft_terminus` at info level, and every intention that
   reaches only drafts is `unserved`. A desire may still link to one. Inventing termini silences nothing,
