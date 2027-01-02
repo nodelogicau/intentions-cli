@@ -16,4 +16,4 @@
 
 - [x] 3.1 Tests, lint and `openspec validate --all --strict` pass
 - [x] 3.2 Commit and open a pull request closing #37 and #32
-- [ ] 3.3 Archive with sync
+- [x] 3.3 Archive with sync
