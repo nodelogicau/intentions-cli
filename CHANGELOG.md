@@ -5,6 +5,18 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+Re-run `intentions skill install` after upgrading.
+
+### Changed
+
+- **The skill adopts a want once the person takes it on.** With a firm terminus
+  no duration or window is needed first, and a reason alone is not a commitment
+  ([#40](https://github.com/nodelogicau/intentions-cli/issues/40)).
+- **What is done for an intention is added, serving it**, and not written over
+  it. For an intention with neither duration nor window that nothing serves,
+  the `reason` in `unresolved` now says so; its status is still `incomplete`
+  ([#41](https://github.com/nodelogicau/intentions-cli/issues/41)).
+
 ## [0.23.0] - 2027-01-02
 
 `unresolved` returns fewer entries, and no file format changes. Re-run

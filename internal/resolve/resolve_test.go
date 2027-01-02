@@ -688,6 +688,14 @@ func TestUnresolvedLeavesOutWhatOnlyHoldsOthersTogether(t *testing.T) {
 			if c.listed && listed[garden.ID] != StatusIncomplete {
 				t.Errorf("garden status: %q", listed[garden.ID])
 			}
+			// Only where nothing serves it, and it has neither field, may it be
+			// something kept up; the reason then says to add what is done for it.
+			upkeep := name == "nothing serves it any more" || name == "never served" || name == "served only through an abandoned end"
+			for _, e := range entries {
+				if e.ID == garden.ID && strings.Contains(e.Reason, "in-order-to") != upkeep {
+					t.Errorf("reason: %q", e.Reason)
+				}
+			}
 			if name == "in a cycle" && listed[water.ID] == "" {
 				t.Error("the other half of the cycle is not listed")
 			}

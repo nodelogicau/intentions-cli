@@ -74,6 +74,8 @@ func Unresolved(e Env, opts UnresolvedOptions) ([]UnresolvedEntry, error) {
 			ent.Window = in.Window.String()
 		}
 		switch {
+		case in.Duration == nil && in.Window == nil && !served[in.ID]:
+			ent.Status, ent.Reason = StatusIncomplete, "no duration and no window; one piece of work needs both, but something kept up over time needs neither: leave it, and add what is done for it as its own intention serving it in-order-to"
 		case in.Duration == nil && in.Window == nil:
 			ent.Status, ent.Reason = StatusIncomplete, "no duration and no window; both are required before resolution"
 		case in.Duration == nil:
