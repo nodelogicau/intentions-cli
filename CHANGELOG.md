@@ -5,6 +5,27 @@ All notable changes to `intentions` are recorded here. The format follows
 
 ## [Unreleased]
 
+Re-run `intentions skill install` after upgrading.
+
+### Changed
+
+- **`unresolved` leaves out an intention that only holds others together**: one
+  with neither duration nor window while an unretired intention serves it
+  `in-order-to`. It is listed as `incomplete` again when nothing serves it
+  ([#37](https://github.com/nodelogicau/intentions-cli/issues/37)).
+- **The skill asks what upkeep is for.** "Keep the garden alive" is recorded as
+  a desire and not drafted as a terminus before the person answers
+  ([#37](https://github.com/nodelogicau/intentions-cli/issues/37)). When they
+  say what a want is for, it is linked then, to a draft terminus too
+  ([#32](https://github.com/nodelogicau/intentions-cli/issues/32)). The
+  **Termini** section `init` writes gives the second question.
+
+### Fixed
+
+- The skill and the `init` stub said that an intention reaching no firm terminus
+  is accepted with a warning. That holds only in a 0.1 workspace; from 0.2 it is
+  refused.
+
 ## [0.22.0] - 2027-01-01
 
 This release writes `intentions/0.3`

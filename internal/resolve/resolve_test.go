@@ -621,3 +621,76 @@ func TestSelectPolicyAndDisplacement(t *testing.T) {
 		t.Error("displaced object was changed")
 	}
 }
+
+// An intention with neither duration nor window is left out of unresolved only
+// while an unretired intention serves it in-order-to.
+func TestUnresolvedLeavesOutWhatOnlyHoldsOthersTogether(t *testing.T) {
+	ref := func(o *model.Intention, role string) []model.Ref { return []model.Ref{{ID: o.ID, Role: role}} }
+	setup := func(f *fixture) (top, garden, water *model.Intention) {
+		top = intention("Appreciating nature", "", "", "")
+		top.Stability = "firm"
+		garden = intention("Keep the garden alive", "", "", "")
+		garden.Serves = ref(top, model.RoleForTheSakeOf)
+		water = intention("Water the plants", "PT15M", "2026-W38", "")
+		water.Serves = ref(garden, model.RoleInOrderTo)
+		return
+	}
+	retire := func(o *model.Intention, kind string, next ...string) {
+		o.Retired = &model.Retired{Kind: kind, Timestamp: now, Source: model.Source{Author: ada}}
+		o.Retired.SetSuccessors(next)
+	}
+	for name, c := range map[string]struct {
+		change func(f *fixture, top, garden, water *model.Intention)
+		listed bool
+	}{
+		"served": {func(*fixture, *model.Intention, *model.Intention, *model.Intention) {}, false},
+		"served by a recurring intention": {func(_ *fixture, _, _, water *model.Intention) {
+			water.Window, water.Cadence = win("2026-09/2026-12", ""), cad("FREQ=DAILY")
+		}, false},
+		"nothing serves it any more": {func(_ *fixture, _, _, water *model.Intention) { retire(water, "fulfilled") }, true},
+		"never served":               {func(_ *fixture, top, _, water *model.Intention) { water.Serves = ref(top, model.RoleForTheSakeOf) }, true},
+		"has a window":               {func(_ *fixture, _, garden, _ *model.Intention) { garden.Window = win("2026-W38", "") }, true},
+		"has a duration":             {func(_ *fixture, _, garden, _ *model.Intention) { garden.Duration = dur("PT1H") }, true},
+		"served through a superseded end": {func(f *fixture, _, garden, water *model.Intention) {
+			old := intention("Look after the garden", "", "", "")
+			retire(old, "superseded", garden.ID)
+			water.Serves = ref(old, model.RoleInOrderTo)
+			f.write(old)
+		}, false},
+		"served only through an abandoned end": {func(f *fixture, _, garden, water *model.Intention) {
+			old := intention("Plant the beds", "", "", "")
+			old.Serves = ref(garden, model.RoleInOrderTo)
+			retire(old, "abandoned")
+			water.Serves = ref(old, model.RoleInOrderTo)
+			f.write(old)
+		}, true},
+		"in a cycle": {func(_ *fixture, _, garden, water *model.Intention) {
+			garden.Serves = ref(water, model.RoleInOrderTo)
+			water.Duration, water.Window = nil, nil
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			top, garden, water := setup(f)
+			c.change(f, top, garden, water)
+			f.write(top, garden, water)
+			entries, err := Unresolved(f.env(), UnresolvedOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			listed := map[string]string{}
+			for _, e := range entries {
+				listed[e.ID] = e.Status
+			}
+			if _, ok := listed[garden.ID]; ok != c.listed {
+				t.Errorf("garden listed: %v, want %v (%v)", ok, c.listed, listed)
+			}
+			if c.listed && listed[garden.ID] != StatusIncomplete {
+				t.Errorf("garden status: %q", listed[garden.ID])
+			}
+			if name == "in a cycle" && listed[water.ID] == "" {
+				t.Error("the other half of the cycle is not listed")
+			}
+		})
+	}
+}

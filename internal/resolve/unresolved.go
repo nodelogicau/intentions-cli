@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/nodelogicau/intentions-cli/internal/model"
+	"github.com/nodelogicau/intentions-cli/internal/store"
 	"github.com/nodelogicau/intentions-cli/internal/temporal"
 )
 
@@ -43,10 +44,12 @@ type UnresolvedOptions struct {
 }
 
 // Unresolved lists every active intention with no placement that could take
-// one (not a terminus, not a recurring parent), classified by a dry
-// resolution that writes nothing, soonest deadline first.
+// one (not a terminus, not a recurring parent, not one that only holds others
+// together), classified by a dry resolution that writes nothing, soonest
+// deadline first.
 func Unresolved(e Env, opts UnresolvedOptions) ([]UnresolvedEntry, error) {
 	entries := []UnresolvedEntry{}
+	served := servedEnds(e.G)
 	for _, in := range e.G.Intentions() {
 		if in.Retired != nil || in.Placement != nil || in.IsRecurring() {
 			continue
@@ -56,6 +59,9 @@ func Unresolved(e Env, opts UnresolvedOptions) ([]UnresolvedEntry, error) {
 		}
 		if in.Duration == nil && in.Window == nil && len(in.Serves) == 0 {
 			continue // a terminus is a sink, never placed
+		}
+		if in.Duration == nil && in.Window == nil && served[in.ID] && e.InCycle(in.ID) == nil {
+			continue // it only holds others together; the plan is in what serves it
 		}
 		if opts.Subject != "" && in.Subject != opts.Subject {
 			continue
@@ -108,6 +114,40 @@ func Unresolved(e Env, opts UnresolvedOptions) ([]UnresolvedEntry, error) {
 		return a.ID < b.ID
 	})
 	return entries, nil
+}
+
+// servedEnds returns the ids that an unretired intention serves in-order-to,
+// following an end retired as superseded to what replaced it, as the
+// grounding walk does.
+func servedEnds(g *store.Graph) map[string]bool {
+	served := map[string]bool{}
+	for _, in := range g.Intentions() {
+		if in.Retired != nil {
+			continue
+		}
+		seen := map[string]bool{}
+		var mark func(id string)
+		mark = func(id string) {
+			if seen[id] {
+				return
+			}
+			seen[id] = true
+			obj, _ := g.Get(id)
+			if end, ok := obj.(*model.Intention); ok && end.Retired != nil && end.Retired.Kind == "superseded" {
+				for _, next := range end.Retired.Successors() {
+					mark(next)
+				}
+				return
+			}
+			served[id] = true
+		}
+		for _, r := range in.Serves {
+			if r.Role == model.RoleInOrderTo {
+				mark(r.ID)
+			}
+		}
+	}
+	return served
 }
 
 // UnresolvedResult is the map both front-ends emit.

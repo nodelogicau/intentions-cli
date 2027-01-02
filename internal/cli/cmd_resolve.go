@@ -559,7 +559,9 @@ func (a *app) unresolvedCmd() *cobra.Command {
 		Use:   "unresolved [--subject <uri>]",
 		Short: "Every active intention still without a placement, and what stands in its way; writes nothing",
 		Long: `Lists each unretired intention that has no placement and could take one: not a
-terminus, not a recurring intention. Each occurrence of one within the
+terminus, not a recurring intention, and not one that only holds others
+together (neither duration nor window, while an unretired intention serves it
+in-order-to). Each occurrence of one within the
 horizon is listed by its address, <recurring id>@<date>, which every verb that
 takes an intention accepts; one whose window has passed is not. Before
 intentions/0.3, its written instances are listed instead. Each entry carries a status from a dry

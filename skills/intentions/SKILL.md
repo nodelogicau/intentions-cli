@@ -126,7 +126,7 @@ modifiers inside double quotes, so `"$id:in-order-to"` silently corrupts the id.
 | Rank placements | `intentions resolve <id> [--limit N] --json` → `{candidates: [{rank, start, end, displaces, supply}], candidates_considered, reason}`; writes nothing |
 | Record the choice | `intentions select <id> --candidate N --json` → `{resolution, intention, commitment?, flags}`; `--replace` to move a placed one |
 | Select under a policy | `intentions select <id> --policy <terminus id> --json` — harness only, top rank-1 candidate only; refused otherwise |
-| What awaits placement | `intentions unresolved [--subject <uri>] --json` → `{entries: [{id, title, status, reason?, blocked_on?, candidates, best_rank?, deadline?}], count, counts}`; `ready` means candidates exist, `blocked` names the target to place first, `incomplete` needs an edit |
+| What awaits placement | `intentions unresolved [--subject <uri>] --json` → `{entries: [{id, title, status, reason?, blocked_on?, candidates, best_rank?, deadline?}], count, counts}`; `ready` means candidates exist, `blocked` names the target to place first, `incomplete` needs an edit; one that only holds others together is left out |
 | What clashes | `intentions check [<id>]... --json` → `{flags: [{kind, subject, counterpart, counterpart_version, detail}]}`; seven kinds, never decisions |
 | Proceed anyway | `intentions acknowledge <id> --kind <kind> --counterpart <id> --reason "<why>" --json` — only on the person's word; lapses when the counterpart changes |
 | Health check | `intentions validate --json`; `intentions index --check --json` |
@@ -148,12 +148,13 @@ On failure stderr carries `{"error": {"code", "message"}}`; a refused write says
   end; `--serves <id>:for-the-sake-of` links to a terminus, an intention with
   no window, no duration and no serves of its own. Every intention that is
   not a terminus reaches a firm terminus of the person's own through that
-  chain; one that does not is accepted with an `unserved` warning in the
-  result, so ask what it is for and link it before you write. A terminus is
+  chain; one that does not is refused as `unserved` (a 0.1 workspace accepts
+  it with a warning), so ask what it is for and link it before you write. A terminus is
   titled as a practice the person chooses to keep doing: *following
   through*, never *being someone who follows through* and never *follow
-  through on the pack*; the test is whether the title could ever be done,
-  since a terminus never is. The workspace's `intentions.md` carries this convention
+  through on the pack*; the first test is whether the title could ever be done,
+  since a terminus never is, and the second is what it is for (see "Upkeep is
+  not a terminus" below). The workspace's `intentions.md` carries this convention
   under **Termini**. The graph is a DAG; a write that would close a cycle is
   refused. A terminus is a sink and cannot gain serves.
 - **A reason changes by supersession.** When what a terminus says no longer
@@ -215,9 +216,9 @@ On failure stderr carries `{"error": {"code", "message"}}`; a refused write says
 
 A want the person expressed and has not committed to is a **desire**, the
 rung below intention: a world-to-mind pro-attitude, not a commissive act. It
-has no duration, no window, no stability; nothing resolves it, checks it, or
-asks what it is for, and two desires may contradict each other freely. It is
-where a passing remark goes.
+has no duration, no window, no stability; nothing resolves it or checks it,
+it need not say what it is for, and two desires may contradict each other
+freely. It is where a passing remark goes.
 
 - **"Call the accountant" is `desire add`, not `intention add`.** Recording
   an intention is a commitment to a plan and costs a why; recording a want
@@ -226,6 +227,14 @@ where a passing remark goes.
 - **Only what they said they wanted.** A desire is the person's word, never
   your inference from a calendar, a message, or a pattern. List before you
   add; edit the want that exists.
+- **Ask what upkeep is for.** "I want to keep the garden
+  alive" is a want: record it, then ask what it is for, unless they have
+  said. "Call the accountant" needs no such question. If they can't say,
+  leave the desire as it is.
+- **When they say what it is for, link it then.** `desire edit <id> --serves
+  <terminus>:for-the-sake-of`, to the firm terminus it names or to the one
+  you just drafted. A desire may serve a draft, since nothing rests on
+  either, so don't wait for the terminus to be firm.
 - **Read the inbox each session.** `desire list` is the first read after the
   workspace. Ask about what is there; do not act on it unasked.
 - **Adopt when it has a why or a when.** `desire adopt <id>` writes a
@@ -233,9 +242,10 @@ where a passing remark goes.
   terminus plus the duration and window you pass, then retires the desire as
   `adopted` naming it. A bare adoption, no terminus and no when, is refused,
   because it would write a terminus, a terminus titled as an errand. An adopted
-  intention obeys every intention rule: if its terminus is a draft, the
-  result carries the `unserved` warning, which is the moment to ask the
-  person to firm their terminus.
+  intention obeys every intention rule: while its terminus is a draft the
+  adoption is refused as `unserved` (a 0.1 workspace warns), which is the
+  moment to ask the person to firm their terminus. The desire waits, linked
+  to the draft.
 - **Let go by `retire --kind abandoned`.** The record stays; the want does
   not clutter the inbox. Never retire a desire as `adopted` by hand.
 
@@ -247,9 +257,9 @@ reaches a **firm** terminus of its **own subject** through `serves`, by any
 path of `in-order-to`, `for-the-sake-of` and `instance-of`. Reachability is
 the test, not the presence of an entry: a chain that ends on a scheduled
 intention, or on a terminus still `tentative`, is unserved all the way down.
-In this revision an unserved intention is a `validate` warning that names the
-fix, and a write that leaves one unserved is accepted and carries the same
-finding under `findings` in its result. The next revision refuses both.
+An unserved intention is a `validate` error that names the fix, and a write
+that would leave one unserved is refused. In a 0.1 workspace both are warnings,
+and the write carries the finding under `findings` in its result.
 
 - **What do you mean to keep doing?** In a workspace with no firm terminus of the
   person's, that is your first question, before anything they mean to do.
@@ -261,9 +271,19 @@ finding under `findings` in its result. The next revision refuses both.
   refusal names `terminus_ask`, call that instead: it shows them a view in
   the conversation where they firm it themselves with one click. Wait for
   their answer; you are told it, and you never answer for them.
+- **Upkeep is not a terminus.** *Keeping the garden alive* can never be
+  finished, but it is usually for something else, and that is the terminus.
+  Record the upkeep as a desire, ask what it is for, and never draft it as a
+  terminus before they answer. Their answer decides: someone who gardens for
+  its own sake has named a terminus. Once the person has taken the upkeep on
+  and its terminus is firm, it is an intention, and what they do for it
+  serves it: *water the plants* `in-order-to` *keep the garden alive*
+  `for-the-sake-of` *appreciating nature*. It needs no duration or window of
+  its own, and `unresolved` leaves it out while something serves it. Until
+  then it is a desire serving the draft.
 - **A draft grounds nothing.** A terminus you add is `tentative`; `validate`
   reports it as `draft_terminus` at info level, and every intention that
-  reaches only drafts stays `unserved`. Inventing termini silences nothing,
+  reaches only drafts is `unserved`. A desire may still link to one. Inventing termini silences nothing,
   so never add one the person did not describe.
 - **Walk an existing workspace up one intention at a time.** Take `validate`'s
   `unserved` findings and, for each, ask what it is for. Link it to a firm
